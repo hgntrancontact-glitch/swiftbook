@@ -787,6 +787,16 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       return;
     }
 
+    if (isDrawingMode) {
+      const existing=[...pageStrokes].reverse().find(stroke=>hasStrokeEndpoints(stroke) &&
+        isPointTouchingStrokeHelper(pt,stroke,width,height,7));
+      if(existing) {
+        startDragStroke(e,existing);
+        setIsHoveringShape(true);
+        return;
+      }
+    }
+
     if (!isDrawingMode) {
       // In Select Mode: Check if clicked on an existing stroke (border or interior)
       const clickedStroke = [...pageStrokes].reverse().find((stroke) =>
@@ -971,13 +981,13 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           shapeType === 'parallelogram' ||
           shapeType === 'trapezoid');
 
-      const open=hasStrokeEndpoints({points:strokePointsToSave,isSmartShape,shapeType});
-      if ((isGeom || open) && typeof newStrokeId === 'string') {
+      if (isGeom && typeof newStrokeId === 'string') {
         setSelectedStrokeId(newStrokeId);
         onSelect?.(newStrokeId,false);
         setIsHoveringShape(true);
       } else {
         setSelectedStrokeId(null);
+        onSelect?.('',false);
         setIsHoveringShape(false);
       }
     }
@@ -1243,6 +1253,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
       {/* Pointer hit surface. Live ink is drawn by the SVG below. */}
       <canvas
+        data-annotation-creation-surface
         ref={canvasRef}
         width={1}
         height={1}

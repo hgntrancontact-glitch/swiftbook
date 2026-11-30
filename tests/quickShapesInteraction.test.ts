@@ -396,7 +396,7 @@ test('real arrow and Highlight layers reopen their editor in select mode, edit o
   }
 });
 
-test('open pen and Highlight strokes expose endpoints immediately and each handle leaves the other points fixed',async()=>{
+test('open pen and Highlight strokes expose endpoints on reselection and each handle leaves the other points fixed',async()=>{
   for(const tool of ['pen','smart_pen','highlighter','smart_highlighter'] as const) {
     const h=await harness(tool,1,1,true);
     try {
@@ -406,6 +406,10 @@ test('open pen and Highlight strokes expose endpoints immediately and each handl
       await h.pointer(canvas,'pointermove',400,250);
       await h.pointer(canvas,'pointerup',400,250);
       const handles=()=>h.dom.window.document.querySelectorAll('[data-stroke-endpoint]');
+      assert.equal(handles().length,0,tool);
+      await act(async()=>h.model.setTool('select'));
+      const hit=h.dom.window.document.querySelector(`[data-annotation-id="${h.model.shapes[0].id}"] path[stroke="transparent"]`)!;
+      await h.pointer(hit,'pointerdown',250,225);await h.pointer(h.svg(),'pointerup',250,225);
       assert.equal(handles().length,2,tool);
       const before=h.model.shapes[0].points.map(point=>({...point}));
       await h.pointer(handles()[0],'pointerdown',100,200);

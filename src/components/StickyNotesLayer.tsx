@@ -330,6 +330,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
   return (
     <div
       ref={containerRef}
+      data-annotation-creation-surface
       onClick={handleContainerClick}
       className={`absolute inset-0 select-none overflow-visible ${
         draggingNoteId

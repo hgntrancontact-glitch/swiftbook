@@ -5,12 +5,12 @@ import {JSDOM} from 'jsdom';
 import {readFileSync} from 'node:fs';
 import {fixture} from './fixtures/annotations';
 import {annotationEntries,annotationSnapshot} from '../src/utils/annotationSelection';
-import type {WorkspaceDoc,HistorySnapshot} from '../src/types';
+import type {WorkspaceDoc,HistorySnapshot,ActiveTool} from '../src/types';
 import {QuickShapesProvider,useQuickShapes} from '../src/contexts/QuickShapesContext';
 import {AnnotationSelectionController} from '../src/components/AnnotationSelectionController';
 import {LarkFloatingToolbar} from '../src/components/LarkFloatingToolbar';
 
-async function harness() {
+async function harness(initialTool:ActiveTool='select') {
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'});
   const descriptors=new Map<string,PropertyDescriptor|undefined>(),jobs=new Map<number,FrameRequestCallback>();let serial=0;
   for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,CSS:{escape:(s:string)=>s},IS_REACT_ACT_ENVIRONMENT:true,
@@ -19,7 +19,7 @@ async function harness() {
   }
   const css=readFileSync(new URL('../src/index.css',import.meta.url),'utf8'),style=dom.window.document.createElement('style');
   style.textContent=css.slice(css.indexOf('/* The redesigned drawing panels'));dom.window.document.head.appendChild(style);
-  const model:{doc:WorkspaceDoc;ctx:NonNullable<ReturnType<typeof useQuickShapes>>;undo:()=>void}={} as any;
+  const model:{tool:ActiveTool;doc:WorkspaceDoc;ctx:NonNullable<ReturnType<typeof useQuickShapes>>;undo:()=>void}={} as any;
   dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
     const id=this.getAttribute('data-annotation-id'),entry=id?annotationEntries({...model.doc,drawings:[...model.doc.drawings,...model.ctx.temporary,...model.ctx.previewShapes]}).find(({item})=>item.id===id):null;
     let left=0,top=0,width=1000,height=800;
@@ -32,15 +32,16 @@ async function harness() {
     return {left,top,width,height,right:left+width,bottom:top+height,x:left,y:top,toJSON(){}};
   };
   function App() {
+    const [tool,setTool]=useState<ActiveTool>(initialTool);model.tool=tool;
     const [doc,setDoc]=useState<WorkspaceDoc>({...fixture(),id:'doc',fileId:'doc',selectedIds:[],pastStates:[],futureStates:[],isHidden:false} as WorkspaceDoc);
     const ctx=useQuickShapes()!;model.doc=doc;model.ctx=ctx;model.undo=()=>setDoc(old=>({...old,...old.pastStates.at(-1),pastStates:old.pastStates.slice(0,-1)}));
     return React.createElement(React.Fragment,null,
       React.createElement('div',{'data-workspace-doc':'doc'},React.createElement('div',{'data-page-container':'true'},
         React.createElement('div',{'data-empty-canvas':true}),...annotationEntries({...doc,drawings:[...doc.drawings,...ctx.temporary,...ctx.previewShapes]}).map(({item,kind})=>React.createElement('div',{key:item.id,'data-annotation-id':item.id},kind==='textNotes'?React.createElement('textarea',{'aria-label':'Note text',defaultValue:(item as any).text}):kind==='freeTexts'?React.createElement('div',{contentEditable:true,suppressContentEditableWarning:true,tabIndex:0},'Text'):item.id)))),
-      React.createElement(AnnotationSelectionController,{docs:[doc],activeId:'doc',activeTool:'select',disabled:false,
+      React.createElement(AnnotationSelectionController,{docs:[doc],activeId:'doc',activeTool:tool,onActiveToolChange:setTool,disabled:false,
         onSelect:(_,id,shift)=>setDoc(old=>({...old,selectedIds:!id?[]:shift?old.selectedIds.includes(id)?old.selectedIds.filter(x=>x!==id):[...old.selectedIds,id]:[id]})),
         onApply:(_,next,ids,base)=>setDoc(old=>({...old,...next,selectedIds:ids,...(base?{pastStates:[...old.pastStates,base],futureStates:[]}: {})}))}),
-      React.createElement(LarkFloatingToolbar,{activeTool:'select',onActiveToolChange(){},penColor:ctx.settings.color,penSize:ctx.settings.size,penOpacity:1,eraserSize:20,onPenColorChange(){},onPenSizeChange(){},onPenOpacityChange(){},onEraserSizeChange(){}}));
+      React.createElement(LarkFloatingToolbar,{activeTool:tool,onActiveToolChange:setTool,penColor:ctx.settings.color,penSize:ctx.settings.size,penOpacity:1,eraserSize:20,onPenColorChange(){},onPenSizeChange(){},onPenOpacityChange(){},onEraserSizeChange(){}}));
   }
   const {createRoot}=await import('react-dom/client');const root=createRoot(dom.window.document.getElementById('root')!);
   await act(async()=>root.render(React.createElement(QuickShapesProvider,null,React.createElement(App))));
@@ -113,7 +114,7 @@ test('the group frame follows zoom synchronously and copying selects the copies'
     const original=item.getBoundingClientRect();
     item.getBoundingClientRect=()=>({...original,left:10,right:original.right});
     item.dispatchEvent(new h.dom.window.Event('pdf-zoom-frame'));
-    assert.equal(frame.style.left,'9px');
+    assert.equal(frame.style.left,'10px');
     await h.click('Sao chép nhóm');
     assert.equal(annotationEntries(h.model.doc).length,12);
     assert.equal(h.model.doc.selectedIds.length,6);
@@ -123,13 +124,13 @@ test('the group frame follows zoom synchronously and copying selects the copies'
 
 test('selecting an existing stroke reopens its editor, changes that stroke and clicking blank canvas closes it',async()=>{
   const h=await harness();try {
-    await h.pointer(h.element('d'),'pointerdown',100,560);
+    await h.pointer(h.element('d'),'pointerdown',100,560);await h.pointer(h.dom.window,'pointerup',100,560);
     assert.equal(h.model.ctx.open,true);assert.equal(h.model.ctx.group,'draw');assert.equal(h.model.doc.selectedIds[0],'d');
     await act(async()=>h.model.ctx.updateSettings({size:18,color:'#3b82f6',dashStyle:'dashed'}));
     assert.equal(h.model.doc.drawings[0].size,18);assert.equal(h.model.doc.drawings[0].color,'#3b82f6');assert.equal(h.model.doc.drawings[0].dashStyle,'dashed');
     await h.pointer(h.doc.querySelector('[data-empty-canvas]')!,'pointerdown',900,700);
     assert.equal(h.model.ctx.open,false);assert.equal(h.model.doc.selectedIds.length,0);
-    await h.pointer(h.element('q'),'pointerdown',500,560);assert.equal(h.model.ctx.group,'quick');assert.equal(h.model.ctx.open,true);
+    await h.pointer(h.element('q'),'pointerdown',500,560);await h.pointer(h.dom.window,'pointerup',500,560);assert.equal(h.model.ctx.group,'quick');assert.equal(h.model.ctx.open,true);
   } finally {await h.dispose();}
 });
 
@@ -162,4 +163,41 @@ test('Option and Delete also work on one Box, note, text, drawing, arrow or text
       await h.key('Delete');assert.deepEqual(annotationSnapshot(h.model.doc),fixture());
     } finally {await h.dispose();}
   }
+});
+
+test('Shift selection temporarily uses V and restores the previous creating tool after deselection or Escape',async()=>{
+  for(const tool of ['pen','smart_highlighter','box','quick_arrow','text'] as const) {
+    const h=await harness(tool);
+    try {
+      await h.pointer(h.element('b'),'pointerdown',100,100,{shiftKey:true});
+      assert.equal(h.model.tool,'select');
+      await h.pointer(h.element('n'),'pointerdown',400,100,{shiftKey:true});
+      assert.equal(h.model.doc.selectedIds.length,2);
+      await h.pointer(h.doc.querySelector('[data-empty-canvas]')!,'pointerdown',900,700);
+      assert.equal(h.model.doc.selectedIds.length,0);
+      assert.equal(h.model.tool,tool);
+      await h.pointer(h.element('b'),'pointerdown',100,100,{shiftKey:true});
+      await h.pointer(h.element('n'),'pointerdown',400,100,{shiftKey:true});
+      await h.key('Escape');
+      assert.equal(h.model.doc.selectedIds.length,0);
+      assert.equal(h.model.tool,tool);
+    } finally {await h.dispose();}
+  }
+});
+
+test('group corner resize hides toolbar throughout the drag and keeps selection on release',async()=>{
+  const h=await harness();
+  try {
+    await h.selectAll();
+    for(const corner of [1,2,3,4]) {
+      const handle=h.doc.querySelector('[aria-label="Đổi kích thước nhóm góc '+corner+'"]')!;
+      await h.pointer(handle,'pointerdown',300,300);
+      assert.ok(h.doc.body.hasAttribute('data-annotation-resizing'));
+      await h.pointer(h.dom.window,'pointermove',310,310);await h.flush();
+      assert.ok(h.doc.body.hasAttribute('data-annotation-resizing'));
+      await h.pointer(h.dom.window,'pointerup',310,310);
+      assert.equal(h.doc.body.hasAttribute('data-annotation-resizing'),false);
+      assert.equal(h.model.doc.selectedIds.length,6);
+    }
+  } finally {await h.dispose();}
 });

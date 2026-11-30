@@ -3085,15 +3085,17 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
     const handleClickOutside = (e: MouseEvent) => {
       if (e.button !== 0) return;
       const el = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
-      if (el?.closest('.free-text-item-container, .ft-toolbar, .unified-group-toolbar, .floating-submenu, .ft-link-card-popover, .ft-link-dialog, .box-floating-toolbar, .highlight-popup-toolbar, .highlight-note-preview, .annotation-group-ui, #bottom-toolbar, header, aside, [data-document-tabs], [role="dialog"], button, input, select, textarea, a[href], [role="button"]')) return;
+      if (el?.closest('.free-text-item-container')?.id === `freetext-${activeTextId}`) return;
+      if (el?.closest('.ft-toolbar, .unified-group-toolbar, .floating-submenu, .ft-link-card-popover, .ft-link-dialog, .box-floating-toolbar, .highlight-popup-toolbar, .highlight-note-preview, .annotation-group-ui, #bottom-toolbar, header, aside, [data-document-tabs], [role="dialog"], button, input, select, textarea, a[href], [role="button"]')) return;
 
       if (activeTextId && activeTextId === draftTextId.current) {
         const editor = document.getElementById(`editable-${activeTextId}`);
         const item = freeTexts.find(t => t.id === activeTextId);
-        if (!(editor?.textContent ?? item?.text ?? '').trim()) {
+        if (isTextToolActive) {
           cancelDraftClick.current = true;
           draftTextId.current = null;
-          onDeleteText(activeTextId);
+          if (!(editor?.textContent ?? item?.text ?? '').trim()) onDeleteText(activeTextId);
+          else if (editor && editor.innerHTML !== item?.text) onUpdateText(activeTextId,{text:editor.innerHTML});
           onSelect?.('', false);
           setActiveLinkCard(null);
           if (isTextToolActive) onDeactivateTextTool?.();
@@ -3109,7 +3111,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
     if (!activeTextId && !editingTextId) return;
     window.addEventListener('mousedown', handleClickOutside, true);
     return () => window.removeEventListener('mousedown', handleClickOutside, true);
-  }, [activeTextId, editingTextId, freeTexts, onDeleteText, isTextToolActive, onDeactivateTextTool, onSelect]);
+  }, [activeTextId, editingTextId, freeTexts, onDeleteText, onUpdateText, isTextToolActive, onDeactivateTextTool, onSelect]);
 
   // Keyboard shortcuts for active text item: formatting (Cmd+B/I/U/S) and duplication (Option+drag, Cmd+C/V/D)
   useEffect(() => {
@@ -3243,6 +3245,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
   return (
     <div
       ref={containerRef}
+      data-annotation-creation-surface
       onClick={handleContainerClick}
       className={`absolute inset-0 select-none overflow-visible ${
         isGesturing ? 'z-[9999]' : activeTextId ? 'z-[8000]' : 'z-20'

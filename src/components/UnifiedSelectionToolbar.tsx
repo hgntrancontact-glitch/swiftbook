@@ -8,6 +8,8 @@ import {
   Check,
   Copy,
   Lock,
+  Link,
+  X,
 } from 'lucide-react';
 
 interface UnifiedSelectionToolbarProps {
@@ -287,7 +289,8 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
   onDeleteText,
   onCopy,
 }) => {
-  const [activePopup, setActivePopup] = useState<'color' | 'size' | 'format' | null>(null);
+  const [activePopup, setActivePopup] = useState<'color' | 'size' | 'format' | 'link' | null>(null);
+  const [linkUrl,setLinkUrl] = useState('');
   const toolbarRef = useRef<HTMLDivElement>(null);
   const isAboveRef = useRef<boolean | undefined>(undefined);
   const isDraggingRef = useRef<boolean>(false);
@@ -309,6 +312,19 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
   const isVisibleGroup = selectedTexts.length > 1;
   const isVisibleGroupRef = useRef(isVisibleGroup);
   isVisibleGroupRef.current = isVisibleGroup;
+  useEffect(()=>{
+    if(!isVisibleGroup)return;
+    const key=(event:KeyboardEvent)=>{
+      const target=event.target instanceof Element?event.target:null;
+      if(target?.closest('input,textarea,[contenteditable="true"]'))return;
+      if((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
+        event.preventDefault();event.stopImmediatePropagation();
+        setLinkUrl('');setActivePopup('link');
+      }
+    };
+    window.addEventListener('keydown',key,true);
+    return()=>window.removeEventListener('keydown',key,true);
+  },[isVisibleGroup]);
 
   const [pos, setPos] = useState<{ left: number; top: number; isAbove: boolean; isVisible: boolean }>({
     left: 0,
@@ -546,7 +562,7 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
     updatePosition();
     const raf = requestAnimationFrame(updatePosition);
     return () => cancelAnimationFrame(raf);
-  }, [isVisibleGroup, selectedIdsKey, updatePosition]);
+  }, [isVisibleGroup, selectedIdsKey, freeTexts, updatePosition]);
 
   if (!isVisibleGroup || typeof document === 'undefined' || !document.body) {
     return null;
@@ -772,7 +788,7 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
                 <input
                   type="text"
                   className="w-7 h-full bg-transparent text-center font-medium text-[14px] outline-none text-neutral-800 cursor-pointer pointer-events-none"
-                  value={groupFontSize === 'mixed' ? '-' : groupFontSize}
+                  value={groupFontSize === 'mixed' ? '-' : Number(groupFontSize.toFixed(2))}
                   readOnly
                 />
                 <ChevronDown size={14} className="text-neutral-500 cursor-pointer" />
@@ -1121,10 +1137,51 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
                         <div className="absolute bottom-1 w-4 h-[2px] bg-[#d97706] rounded-full" />
                       )}
                     </button>
+                    <div className="w-px h-5 bg-neutral-300 mx-0.5" />
+                    <button onMouseDown={event=>event.preventDefault()}
+                      onClick={()=>{setLinkUrl('');setActivePopup('link');}}
+                      className="flex-1 h-8 rounded-lg flex justify-center items-center text-neutral-800 hover:bg-white/60"
+                      title="Chèn liên kết (Ctrl+K)">
+                      <Link size={15}/>
+                    </button>
                   </div>
                 </FloatingSubmenu>
               )}
             </div>
+
+            {activePopup==='link' && <FloatingSubmenu isToolbarAbove={pos.isAbove} align="left"
+              className="ft-link-dialog bg-white border border-neutral-200 shadow-[0_8px_30px_rgba(0,0,0,0.18)] rounded-xl p-3 w-[290px] flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-neutral-800 flex items-center gap-1.5"><Link size={14} className="text-[#f5c41a]"/>Liên kết</span>
+                <button type="button" aria-label="Đóng liên kết" onClick={()=>setActivePopup(null)}><X size={14}/></button>
+              </div>
+              <form onSubmit={event=>{
+                event.preventDefault();
+                const raw=linkUrl.trim();
+                const href=/^(https?:\/\/|mailto:|tel:)/i.test(raw)?raw:`https://${raw}`;
+                selectedTexts.forEach((text,index)=>{
+                  const source=document.getElementById(`editable-${text.id}`);
+                  const content=document.createElement('div');
+                  content.innerHTML=source?.innerHTML ?? text.text;
+                  content.querySelectorAll('a').forEach(anchor=>anchor.replaceWith(...Array.from(anchor.childNodes)));
+                  if(raw) {
+                    const anchor=document.createElement('a');
+                    anchor.href=href;anchor.target='_blank';anchor.rel='noopener noreferrer';
+                    anchor.append(...Array.from(content.childNodes));content.append(anchor);
+                  }
+                  onUpdateText(text.id,{text:content.innerHTML},index>0);
+                });
+                setActivePopup(null);
+              }} className="flex flex-col gap-2">
+                <input autoFocus value={linkUrl} onChange={event=>setLinkUrl(event.target.value)} placeholder="Dán hoặc nhập liên kết"
+                  className="w-full border border-neutral-200 rounded-lg px-2.5 py-1.5 text-[13px] outline-none focus:border-[#f5c41a]"
+                  onKeyDown={event=>{if(event.key==='Escape')setActivePopup(null);}}/>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={()=>setActivePopup(null)} className="px-2.5 py-1 text-[12px] font-medium text-neutral-600 hover:bg-neutral-100 rounded-md">Hủy</button>
+                  <button type="submit" className="px-3 py-1 bg-[#f5c41a] text-neutral-900 rounded-md text-[12px] font-medium">Xác nhận</button>
+                </div>
+              </form>
+            </FloatingSubmenu>}
 
             <div className="w-px h-5 bg-neutral-200 mx-0.5" />
 

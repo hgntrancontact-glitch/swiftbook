@@ -8,6 +8,7 @@ import {AnnotationToolbar} from './AnnotationToolbar';
 import {BoxToolbarControls} from './BoxToolbarControls';
 
 type Props={docs:WorkspaceDoc[];activeId:string;activeTool:ActiveTool;disabled:boolean;
+  onActiveToolChange?:(tool:ActiveTool)=>void;
   onSelect:(docId:string,id:string,shift:boolean)=>void;
   onApply:(docId:string,snapshot:HistorySnapshot,ids:string[],historyBase?:HistorySnapshot)=>void;
   renderTextToolbar?:(copy:()=>void)=>React.ReactNode};
@@ -23,7 +24,18 @@ export function AnnotationSelectionController(props:Props) {
   const drag=useRef<Drag|null>(null),frame=useRef(0),blockedClick=useRef(false);
   const groupFrame=useRef<HTMLDivElement>(null);
   const copyToolbar=useRef<HTMLDivElement>(null);
+  const previousTool=useRef<{tool:ActiveTool;docId:string;hadGroup:boolean}|null>(null);
   const active=props.docs.find(doc=>doc.id===props.activeId);
+  useLayoutEffect(()=>{
+    const previous=previousTool.current;
+    if(!previous)return;
+    if(props.activeTool!=='select') {previousTool.current=null;return;}
+    if(active && active.selectedIds.length>1)previous.hadGroup=true;
+    if(props.disabled || previous.docId!==active?.id || !active.selectedIds.length || (previous.hadGroup && active.selectedIds.length===1)) {
+      previousTool.current=null;
+      props.onActiveToolChange?.(previous.tool);
+    }
+  },[props.activeTool,props.disabled,active?.id,active?.selectedIds]);
   const snapshot=(doc:WorkspaceDoc)=>({...annotationSnapshot(doc),drawings:[...doc.drawings,...latest.current.ctx.temporary.filter(s=>s.fileId===doc.fileId),...latest.current.ctx.previewShapes.filter(s=>s.fileId===doc.fileId)]});
   const elements=(id:string)=>Array.from(document.querySelectorAll<HTMLElement>(`[data-annotation-id="${CSS.escape(id)}"]`));
   const measure=(ids:string[])=>{
@@ -44,7 +56,7 @@ export function AnnotationSelectionController(props:Props) {
     // Read the transformed annotation bounds and move the frame before the
     // browser paints this zoom frame. A React state update can land a frame late.
     const {left,top,width,height}=bounds;
-    Object.assign(frame.style,{left:`${left-1}px`,top:`${top-1}px`,width:`${Math.max(3,width+2)}px`,height:`${Math.max(3,height+2)}px`});
+    Object.assign(frame.style,{left:`${left}px`,top:`${top}px`,width:`${Math.max(2,width)}px`,height:`${Math.max(2,height)}px`});
     if(toolbar) {
       const size=toolbar.getBoundingClientRect();
       const header=document.getElementById('app-header')?.getBoundingClientRect().bottom || 0;
@@ -104,8 +116,12 @@ export function AnnotationSelectionController(props:Props) {
     const box=measure(ids);if(!box)return;
     drag.current={docId:doc.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,ids,base,pages,measured,bounds:box,
       clones:event.altKey?Object.fromEntries(ids.map(id=>[id,`annotation_${crypto.randomUUID()}`])):undefined,corner,moved:false};
+    if(corner!==undefined)document.body.setAttribute('data-annotation-resizing','true');
     blockedClick.current=true;
-    latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);window.getSelection()?.removeAllRanges();
+    if(corner===undefined) {
+      latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
+    }
+    window.getSelection()?.removeAllRanges();
   };
   const transformed=(own:Drag)=>{
     const {bounds:b,corner,pages,measured}=own;
@@ -127,13 +143,18 @@ export function AnnotationSelectionController(props:Props) {
     }
     return transformAnnotations(own.base,own.ids,pages,transform,own.clones,measured);
   };
-  const preview=()=>{frame.current=0;const own=drag.current;if(own?.moved)apply(own.docId,transformed(own),own.clones?Object.values(own.clones):own.ids,undefined,own.clones);};
+  const preview=()=>{
+    frame.current=0;
+    const own=drag.current;
+    if(own?.moved)apply(own.docId,transformed(own),own.clones?Object.values(own.clones):own.ids,undefined,own.clones);
+  };
   const finish=(cancel=false)=>{
     if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;
     const own=drag.current;drag.current=null;if(!own)return;
     if(cancel)apply(own.docId,own.base,own.ids);
     else if(own.moved)apply(own.docId,transformed(own),own.clones?Object.values(own.clones):own.ids,own.base,own.clones);
     refresh();
+    document.body.removeAttribute('data-annotation-resizing');
   };
   useEffect(()=>{
     const down=(event:PointerEvent)=>{
@@ -141,21 +162,32 @@ export function AnnotationSelectionController(props:Props) {
       if(disabled || event.button!==0 || drag.current)return;
       blockedClick.current=false;
       const target=event.target instanceof Element?event.target:null;
+      if(target?.closest('.box-handle, .ft-resize-handle, [title^="Kéo co giãn góc"], [data-annotation-resize-handle]')) {
+        document.body.setAttribute('data-annotation-resizing','true');
+      }
       if(ui(target))return;
       const id=surface(target)?.getAttribute('data-annotation-id');
       const doc=id?docs.find(d=>annotationEntries(snapshot(d)).some(({item})=>item.id===id)):undefined;
       if(!id || !doc) {
         const column=target?.closest<HTMLElement>('[data-workspace-doc]');
-        if(column && target?.closest('[data-page-container="true"]')) {
+        if(column && target?.closest('.pdf-viewport-container, [data-page-container="true"]')) {
+          const current=docs.find(item=>item.id===column.dataset.workspaceDoc);
+          if(current && (current.selectedIds.length>1 || previousTool.current)) {
+            event.preventDefault();event.stopImmediatePropagation();blockedClick.current=true;
+          }
           onSelect(column.dataset.workspaceDoc!,'',false);ctx.setSelection(null);
           if(activeTool==='select')ctx.setOpen(false);
         }
         return;
       }
-      if(editable(target) && target?.closest('input,textarea,[contenteditable="true"]')?.contains(document.activeElement) && !event.altKey)return;
+      if(editable(target) && target?.closest('input,textarea,[contenteditable="true"]')?.contains(document.activeElement) && !event.altKey && !event.shiftKey)return;
       if(!editable(target) || event.shiftKey || event.altKey)(document.activeElement as HTMLElement)?.blur?.();
       if(event.shiftKey) {
         event.preventDefault();event.stopImmediatePropagation();blockedClick.current=true;
+        if(activeTool!=='select') {
+          previousTool.current={tool:activeTool,docId:doc.id,hadGroup:false};
+          latest.current.onActiveToolChange?.('select');
+        }
         onSelect(doc.id,id,true);ctx.setSelection(null);ctx.setOpen(false);return;
       }
       const ids=doc.selectedIds.includes(id)?doc.selectedIds:[id];
@@ -165,18 +197,30 @@ export function AnnotationSelectionController(props:Props) {
         begin(event,doc,ids);return;
       }
       const stroke=snapshot(doc).drawings.find(s=>s.id===id);
-      if(stroke && activeTool==='select') {onSelect(doc.id,id,false);ctx.select(stroke,doc.fileId);}
+      if(stroke && activeTool==='select') {
+        event.preventDefault();event.stopImmediatePropagation();
+        onSelect(doc.id,id,false);begin(event,doc,ids);ctx.select(stroke,doc.fileId);
+      }
       else if(!stroke){ctx.setSelection(null);ctx.setOpen(false);}
     };
     const move=(event:PointerEvent)=>{
       const own=drag.current;if(!own || own.pointer!==event.pointerId)return;
       event.preventDefault();event.stopImmediatePropagation();own.lastX=event.clientX;own.lastY=event.clientY;
       own.moved=own.moved || Math.hypot(own.lastX-own.x,own.lastY-own.y)>2;
-      if(!frame.current)frame.current=requestAnimationFrame(preview);
+      if(own.moved && !frame.current)frame.current=requestAnimationFrame(preview);
     };
-    const up=(event:PointerEvent)=>{if(drag.current?.pointer===event.pointerId){move(event);finish(event.type==='pointercancel');}};
-    const click=(event:MouseEvent)=>{if(blockedClick.current && surface(event.target instanceof Element?event.target:null)){blockedClick.current=false;event.preventDefault();event.stopImmediatePropagation();}};
+    const up=(event:PointerEvent)=>{
+      if(drag.current?.pointer===event.pointerId){move(event);finish(event.type==='pointercancel');}
+      document.body.removeAttribute('data-annotation-resizing');
+    };
+    const click=(event:MouseEvent)=>{
+      const target=event.target instanceof Element?event.target:null;
+      if(blockedClick.current && (surface(target) || target?.closest('.pdf-viewport-container, [data-page-container]'))) {
+        blockedClick.current=false;event.preventDefault();event.stopImmediatePropagation();
+      }
+    };
     const updateShift=(event:KeyboardEvent)=>{
+      if(editable(event.target instanceof Element?event.target:null) || editable(document.activeElement))return;
       const wasHeld=document.body.hasAttribute('data-annotation-shift');
       document.body.toggleAttribute('data-annotation-shift',event.shiftKey);
       if(!wasHeld || event.shiftKey || latest.current.activeTool!=='select')return;
@@ -190,17 +234,27 @@ export function AnnotationSelectionController(props:Props) {
     const key=(event:KeyboardEvent)=>{
       updateShift(event);
       if(editable(event.target instanceof Element?event.target:null) || editable(document.activeElement) || latest.current.disabled)return;
-      if(event.key==='Escape'){finish(true);return;}
+      if(event.key==='Escape'){
+        const wasDragging=!!drag.current;
+        finish(true);
+        if(!wasDragging) {
+          const {docs,activeId,onSelect,ctx}=latest.current;
+          const doc=docs.find(item=>item.id===activeId);
+          if(doc?.selectedIds.length)onSelect(doc.id,'',false);
+          ctx.setSelection(null);ctx.setOpen(false);
+        }
+        return;
+      }
       if(event.key!=='Delete' && event.key!=='Backspace')return;
       const doc=latest.current.docs.find(d=>d.id===latest.current.activeId);
       if(!doc?.selectedIds.length)return;
       event.preventDefault();event.stopImmediatePropagation();
       const base=snapshot(doc);apply(doc.id,editAnnotations(base,doc.selectedIds,()=>null),[],base);latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
     };
-    const blur=()=>{document.body.removeAttribute('data-annotation-shift');finish(true);};
+    const blur=()=>{document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');finish(true);};
     window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
     window.addEventListener('click',click,true);window.addEventListener('keydown',key,true);window.addEventListener('keyup',updateShift,true);window.addEventListener('blur',blur);
-    return()=>{if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
+    return()=>{if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
   },[]);
   // The reopened drawing panel edits its selected objects, not the next tool alone.
   const revisions=useRef([ctx.revision,ctx.highlightRevision]);

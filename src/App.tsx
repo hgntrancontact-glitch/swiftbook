@@ -126,6 +126,7 @@ function SwiftbookApp() {
 
   // Shared Tool State (Toolbar & Floating Toolbar)
   const [activeTool, setActiveTool] = useState<ActiveTool>("select");
+  const restoringSelectionTool = useRef(false);
   const {settings:drawingSettings,updateSettings:updateDrawingSettings,highlightSize,updateHighlightSize}=useDrawingSettings()!;
   const penColor=drawingSettings.color;
   const penSize=drawingSettings.size;
@@ -1049,6 +1050,10 @@ function SwiftbookApp() {
   }, [updateDoc,workspaceWheel]);
 
   useLayoutEffect(() => {
+    if(restoringSelectionTool.current) {
+      restoringSelectionTool.current=false;
+      return;
+    }
     if (activeTool === 'highlighter' || activeTool === 'smart_highlighter') {
       setOpenDocs(docs => docs.map(d => d.selectedIds.length ? { ...d, selectedIds: [] } : d));
     }
@@ -1752,6 +1757,10 @@ function SwiftbookApp() {
 
           {/* Unified Cross-Page Selection Toolbar for Active Document */}
           <AnnotationSelectionController docs={openDocs} activeId={activeDocId} activeTool={activeTool}
+            onActiveToolChange={tool=>{
+              restoringSelectionTool.current=tool!=='select';
+              setActiveTool(tool);
+            }}
             disabled={isLibraryModalOpen || isSaveBookModalOpen || isExportModalOpen || isImageOrderModalOpen}
             onSelect={handleSelect} onApply={handleApplyAnnotationSelection}
             renderTextToolbar={(copy) => activeDoc && (

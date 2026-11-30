@@ -151,6 +151,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
               start(e,shape,nearest);
             }}/>}
           <circle cx={p.x/100*width} cy={p.y/100*height} r={4}
+            data-annotation-resize-handle={shape.quickShape==='rectangle' || undefined}
             fill="white" stroke="#f5c41a" strokeWidth={1.5} style={{pointerEvents:'all',cursor:shape.quickShape!=='rectangle' && index!==1?'move':'grab',touchAction:'none'}}
             onPointerDown={e=>start(e,shape,index)}/>
         </g>)}

@@ -13,7 +13,7 @@ export function BoxToolbarControls({boxes,onChange,onDelete,onCopy}:{
   boxes:[BoxAnnotation,...BoxAnnotation[]];onChange:(edit:BoxToolbarEdit)=>void;onDelete:()=>void;onCopy?:()=>void;
 }) {
   const [box]=boxes;
-  const width=box.borderWidth || 2;
+  const width=Math.max(0.01,Number((box.borderWidth || 2).toFixed(2)));
   const dashed=boxes.every(item=>item.borderStyle==='dashed');
   const filled=boxes.every(hasFill);
   const color=box.color || COLORS[0];

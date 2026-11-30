@@ -440,6 +440,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
   return (
     <div
       ref={containerRef}
+      data-annotation-creation-surface
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
