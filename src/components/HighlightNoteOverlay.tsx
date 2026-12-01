@@ -1,3 +1,4 @@
+import {placeOverlayNear} from '../utils/overlayPlacement';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { initialNoteSide, pageNoteGeometry, type PagePoint } from '../utils/pageNoteGeometry';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -128,7 +129,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const text=popup.querySelector('[data-highlight-note-text]')?.textContent || '';
       const preferredWidth=Math.max(POPUP_WIDTH,Math.min(460,Math.max(...text.split('\n').map(line=>line.length))*6.5+24));
       const custom=layoutRef.current;
-      const cardWidth=Math.min((custom?.width || preferredWidth)*popupFactor,Math.max(40,((paper?.width || slot.width)-8)/live));
+      let cardWidth=Math.min((custom?.width || preferredWidth)*popupFactor,Math.max(40,((paper?.width || slot.width)-8)/live));
       const maxHeight=Math.min(420*popupFactor,Math.max(40,((paper?.height || slot.height)-iconSize*live-16)/live));
       popup.style.width=sized(cardWidth);
       popup.style.maxHeight=sized(maxHeight);
@@ -173,29 +174,17 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       icon.style.visibility='visible';icon.dataset.popupDirection=direction;
       const iconY=slot.top+slot.height*geometry.icon.y/100+geometry.icon.dy*live;
       const pageTop=paper?.top ?? slot.top,pageBottom=paper?.bottom ?? slot.bottom;
-      const roomAbove=Math.max(0,(iconY-pageTop-4)/live-gap),roomBelow=Math.max(0,(pageBottom-iconY-iconSize*live-4)/live-gap);
-      const cardAbove=direction==='above'?roomAbove>=Math.min(height,90*popupFactor) || roomAbove>=roomBelow:roomBelow<Math.min(height,90*popupFactor) && roomAbove>roomBelow;
-      height=Math.min(height,cardAbove?roomAbove:roomBelow);
-      popup.style.maxHeight=sized(height);popup.style.setProperty('--highlight-popup-height',sized(height));
-      geometry.popup.dy=geometry.icon.dy+(cardAbove?-gap-height:iconSize+gap);
-      if(custom && paper) {
-        height=Math.min(custom.height*popupFactor,Math.max(1,(paper.height-8)/live));
-        const x=Math.max(paper.left+4,Math.min(paper.right-cardWidth*live-4,paper.left+custom.x/100*paper.width));
-        const y=Math.max(paper.top+4,Math.min(paper.bottom-height*live-4,paper.top+custom.y/100*paper.height));
-        geometry.popup={x:0,y:0,dx:(x-slot.left)/live,dy:(y-slot.top)/live};
-        popup.style.maxHeight=sized(height);popup.style.setProperty('--highlight-popup-height',sized(height));
-      }
+      const iconX=slot.left+slot.width*geometry.icon.x/100+geometry.icon.dx*live;
+      const iconBounds={left:iconX,top:iconY,width:iconSize*live,height:iconSize*live};
       const toolbar=document.querySelector<HTMLElement>(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`);
-      if(!custom && toolbarOpen && toolbar && toolbar.style.visibility==='visible' && paper){
-        const bar=toolbar.getBoundingClientRect(),x=slot.left+slot.width*geometry.popup.x/100+geometry.popup.dx*live,y=slot.top+slot.height*geometry.popup.y/100+geometry.popup.dy*live;
-        if(x<bar.right && x+cardWidth*live>bar.left && y<bar.bottom && y+height*live>bar.top){
-          const below=Math.max(0,paper.bottom-bar.bottom-gap*live-4),above=Math.max(0,bar.top-gap*live-paper.top-4);
-          const useBelow=below>=height*live || below>=above;
-          height=Math.min(height,(useBelow?below:above)/live);
-          geometry.popup.dy+=((useBelow?bar.bottom+gap*live:bar.top-gap*live-height*live)-y)/live;
-          popup.style.maxHeight=sized(height);popup.style.setProperty('--highlight-popup-height',sized(height));
-        }
-      }
+      const obstacles=[iconBounds];if(toolbarOpen && toolbar?.style.visibility==='visible')obstacles.push(toolbar.getBoundingClientRect());
+      height=custom?Math.min(custom.height*popupFactor,maxHeight):height;
+      const preferred=custom && paper?(custom.anchorX!==undefined && custom.anchorY!==undefined?{left:iconX+custom.anchorX*popupFactor*live,top:iconY+custom.anchorY*popupFactor*live}:interaction.current?{left:paper.left+custom.x/100*paper.width,top:paper.top+custom.y/100*paper.height}:undefined):undefined;
+      const placed=placeOverlayNear(iconBounds,{width:cardWidth*live,height:height*live},
+        {left:(paper?.left ?? slot.left)+4,top:pageTop+4,width:(paper?.width ?? slot.width)-8,height:pageBottom-pageTop-8},obstacles,custom?preferred:undefined,Math.max(4,gap*live),true);
+      geometry.popup={x:0,y:0,dx:(placed.left-slot.left)/live,dy:(placed.top-slot.top)/live};
+      height=placed.height/live;cardWidth=placed.width/live;popup.style.width=sized(cardWidth);if(card)card.style.width=sized(cardWidth);
+      popup.style.maxHeight=sized(height);popup.style.setProperty('--highlight-popup-height',sized(height));
       popup.style.height=custom?sized(height):'';
       if(card){card.style.height=custom?'100%':'';const inner=card.firstElementChild as HTMLElement|null;if(inner){inner.style.height=custom?'100%':'';inner.style.maxHeight='100%';}}
       Object.assign(popup.style,aligned(geometry.popup));
@@ -204,16 +193,20 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(bridge) {
         const iconX=slot.left+slot.width*geometry.icon.x/100+geometry.icon.dx*live;
         const cardX=slot.left+slot.width*geometry.popup.x/100+geometry.popup.dx*live;
-        const left=Math.min(iconX,cardX),right=Math.max(iconX+iconSize*live,cardX+cardWidth*live);
         const popupY=slot.top+slot.height*geometry.popup.y/100+geometry.popup.dy*live;
-        const above=popupY+height*live<=iconY;
-        const top=above?popupY+height*live:iconY+iconSize*live,bottom=above?iconY:popupY;
-        bridge.style.left=`${left-slot.left}px`;bridge.style.top=`${top-slot.top-1}px`;
-        bridge.style.width=`${right-left}px`;bridge.style.height=`${Math.max(0,bottom-top)+2}px`;
-        const upper=above?{left:cardX,width:cardWidth*live}:{left:iconX,width:iconSize*live};
-        const lower=above?{left:iconX,width:iconSize*live}:{left:cardX,width:cardWidth*live};
-        const percent=(x:number)=>(x-left)/(right-left)*100;
-        bridge.style.clipPath=`polygon(${percent(upper.left)}% 0%,${percent(upper.left+upper.width)}% 0%,${percent(lower.left+lower.width)}% 100%,${percent(lower.left)}% 100%)`;
+        const iconRight=iconX+iconSize*live,iconBottom=iconY+iconSize*live;
+        const cardRight=cardX+cardWidth*live,cardBottom=popupY+height*live;
+        // Connect the facing edges on every side, including lateral placement.
+        // Otherwise a small horizontal gap closes auto-preview before it is reached.
+        const points=cardBottom<=iconY?[[cardX,cardBottom],[cardRight,cardBottom],[iconRight,iconY],[iconX,iconY]]:
+          popupY>=iconBottom?[[iconX,iconBottom],[iconRight,iconBottom],[cardRight,popupY],[cardX,popupY]]:
+          cardRight<=iconX?[[cardRight,popupY],[iconX,iconY],[iconX,iconBottom],[cardRight,cardBottom]]:
+          [[iconRight,iconY],[cardX,popupY],[cardX,cardBottom],[iconRight,iconBottom]];
+        const bridgeLeft=Math.min(...points.map(p=>p[0]))-1,bridgeTop=Math.min(...points.map(p=>p[1]))-1;
+        const bridgeWidth=Math.max(...points.map(p=>p[0]))-bridgeLeft+1,bridgeHeight=Math.max(...points.map(p=>p[1]))-bridgeTop+1;
+        bridge.style.left=sized((bridgeLeft-slot.left)/live);bridge.style.top=sized((bridgeTop-slot.top)/live);
+        bridge.style.width=sized(bridgeWidth/live);bridge.style.height=sized(bridgeHeight/live);
+        bridge.style.clipPath=`polygon(${points.map(p=>`${(p[0]-bridgeLeft)/bridgeWidth*100}% ${(p[1]-bridgeTop)/bridgeHeight*100}%`).join(',')})`;
         bridge.style.visibility=showPopup?'visible':'hidden';
       }
     };
@@ -291,7 +284,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(corner<2)top=Math.min(bottom-70*unit,top+dy);else bottom=Math.max(top+70*unit,bottom+dy);}
     const width=Math.min(page.width-8,right-left),height=Math.min(page.height-8,bottom-top);
     left=Math.max(page.left+4,Math.min(page.right-width-4,left));top=Math.max(page.top+4,Math.min(page.bottom-height-4,top));
-    const next={x:(left-page.left)/page.width*100,y:(top-page.top)/page.height*100,width:width/unit,height:height/unit};
+    const icon=iconRef.current!.getBoundingClientRect();
+    const next={x:(left-page.left)/page.width*100,y:(top-page.top)/page.height*100,width:width/unit,height:height/unit,anchorX:(left-icon.left)/unit,anchorY:(top-icon.top)/unit};
     layoutRef.current=next;setDraftLayout(next);
   };
   const finishPopup=(event:React.PointerEvent,cancel=false)=>{
@@ -305,6 +299,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   return portalTarget ? createPortal(
     <div ref={rootRef} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} className="absolute inset-0 pointer-events-none z-[90000]" onMouseLeave={event => {
       if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return;
+      if(event.relatedTarget instanceof Element && event.relatedTarget.closest(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`))return;
       if(interaction.current)return;
       setHovered(false);onLeave();
     }}>
@@ -324,9 +319,9 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         onDoubleClick={e => {
           e.stopPropagation();e.preventDefault();
           if(clickTimer.current)clearTimeout(clickTimer.current);clickTimer.current=null;
-          onEdit();
+          moveSide();
         }}
-        onContextMenu={e => { e.stopPropagation(); e.preventDefault(); onEdit(); }}>
+        onContextMenu={e => { e.stopPropagation(); e.preventDefault(); }}>
         {hovered ? (iconSide==='above'?<ChevronDown size={ICON_GLYPH_SIZE}/>:<ChevronUp size={ICON_GLYPH_SIZE}/>) : <MessageSquare size={ICON_GLYPH_SIZE} className="fill-neutral-950 stroke-neutral-950"/>}
       </button>
       </div>

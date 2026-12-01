@@ -116,3 +116,11 @@ test('pointer-traced quick curves use the same samples for hit testing and expor
  const moved=moveQuickHandle(trace,0,{x:5,y:15});assert.deepEqual(moved.at(-1),trace.points.at(-1));assert.equal(moved.length,trace.points.length);
  assert.equal(quickGeometry({...trace,quickShape:'line'},1000,800,1).head,'');
 });
+
+test('subpixel tail noise does not spin the arrowhead or change earlier shaft samples',()=>{
+ const points=[{x:10,y:20},{x:20,y:20},{x:30,y:20}];
+ for(let i=0;i<60;i++)points.push({x:30+(i%2?.02:-.02),y:20+(i%3?.015:-.015)});
+ const g=quickGeometry({...shape,quickPath:'freehand',points},1000,800,1);
+ const middle={x:(g.arrow[0].x+g.arrow[2].x)/2,y:(g.arrow[0].y+g.arrow[2].y)/2};
+ assert.ok(Math.abs((g.end.y-middle.y)/(g.end.x-middle.x))<.01);assert.ok(g.shaft.startsWith('M 100 160 L 200 160 L 300 160'));
+});

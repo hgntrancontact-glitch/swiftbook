@@ -263,17 +263,10 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
   const [freshStrokeId,setFreshStrokeId]=useState<string|null>(null);
   const smartHandlesRef=useRef<HTMLDivElement>(null);
-  const [selectedStrokeId, setSelectedStrokeId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (selectedIds) {
-      if (selectedIds.length === 1) {
-        setSelectedStrokeId(selectedIds[0]);
-      } else if (selectedIds.length === 0) {
-        setSelectedStrokeId(null);
-      }
-    }
-  }, [selectedIds]);
+  const [localSelectedStrokeId, setSelectedStrokeId] = useState<string | null>(null);
+  // The shared selection owns both the frame and native handles. Local click-
+  // away state must not erase handles while the parent still selects the shape.
+  const selectedStrokeId=selectedIds===undefined?localSelectedStrokeId:selectedIds.length===1?selectedIds[0]:null;
 
   useEffect(()=>{if(selectedStrokeId!==freshStrokeId)setFreshStrokeId(null);},[selectedStrokeId]);
   useLayoutEffect(()=>{
@@ -358,7 +351,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
     const handleWindowMouseMove = (e: MouseEvent | PointerEvent) => {
       if (!dragStartRef.current || e.buttons !== 1) return;
-      hasMovedRef.current = true;
+      hasMovedRef.current = true;document.body.setAttribute('data-annotation-moving','true');
 
       document.body.style.cursor = 'grabbing';
       if (canvasRef.current) {
@@ -402,7 +395,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     };
 
     const handleWindowMouseUp = (e: MouseEvent | PointerEvent) => {
-      document.body.style.cursor = '';
+      document.body.style.cursor = '';document.body.removeAttribute('data-annotation-moving');
       if (canvasRef.current) {
         canvasRef.current.style.cursor = '';
       }
@@ -1030,7 +1023,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         createdAt: Date.now(),
       };
       setAltGhost(duplicated);
-      hasMovedRef.current = true;
+      hasMovedRef.current = true;document.body.setAttribute('data-annotation-moving','true');
       dragStartRef.current = { startClientX: e.clientX, startClientY: e.clientY, initialPoints: JSON.parse(JSON.stringify(stroke.points)) };
       setDraggingStrokeId(dupId);
       document.body.style.cursor = 'copy';
@@ -1335,11 +1328,11 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
       {/* Interactive Transform Box & 8/4-Point Handles for Selected Geometrical Shape rendered via document.body Portal */}
       {selectedStroke &&
-        (!selectedIdsRef.current || selectedIdsRef.current.length <= 1) &&
+        (!selectedIds || selectedIds.length <= 1) &&
         selectedStroke.points &&
         selectedStroke.points.length >= 2 &&
         isGeometricalShape(selectedStroke) &&
-        (!isDrawingMode || isHoveringShape || !!draggingStrokeId || !!resizingStrokeId) &&
+        (selectedIds!==undefined || !isDrawingMode || isHoveringShape || !!draggingStrokeId || !!resizingStrokeId) &&
         typeof document !== 'undefined' &&
         (() => {
           const activeMovingStroke =
@@ -1412,6 +1405,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
             >
               {/* Move Area: Pure transparent body drag area - border and stroke completely invisible */}
               <div
+                data-annotation-move-id={selectedIds!==undefined?activeMovingStroke.id:undefined}
                 className="fixed pointer-events-auto cursor-move border-0 border-transparent bg-transparent z-[99999998]"
                 style={{
                   left: `${screenMinX}px`,
@@ -1541,7 +1535,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
                     style={{
                       mixBlendMode: activeStroke.isHighlighter ? 'multiply' : 'normal',
                     }}
-                    className="pointer-events-none shadow-sm"
+                    className="pointer-events-none"
                   />
                 </svg>
               </div>

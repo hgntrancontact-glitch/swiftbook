@@ -15,8 +15,8 @@ import {LarkFloatingToolbar} from '../src/components/LarkFloatingToolbar';
 
 async function harness(initial:ActiveTool='quick_arrow',scale=1,zoom=1,managed=false) {
   const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>',{url:'http://localhost'});
-  const descriptors=new Map<string,PropertyDescriptor|undefined>();
-  const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,SVGElement:dom.window.SVGElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,CSS:{escape:(id:string)=>id},IS_REACT_ACT_ENVIRONMENT:true};
+  const descriptors=new Map<string,PropertyDescriptor|undefined>();const frames=new Map<number,FrameRequestCallback>();let frameSerial=0;
+  const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,SVGElement:dom.window.SVGElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,CSS:{escape:(id:string)=>id},IS_REACT_ACT_ENVIRONMENT:true,requestAnimationFrame:(fn:FrameRequestCallback)=>{frames.set(++frameSerial,fn);return frameSerial;},cancelAnimationFrame:(id:number)=>frames.delete(id)};
   for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
   const css=readFileSync(new URL('../src/index.css',import.meta.url),'utf8');
   const style=dom.window.document.createElement('style');style.textContent=css.slice(css.indexOf('/* The redesigned drawing panels'));dom.window.document.head.appendChild(style);
@@ -58,7 +58,7 @@ async function harness(initial:ActiveTool='quick_arrow',scale=1,zoom=1,managed=f
   const svg=()=>dom.window.document.querySelector('[data-quick-shape-layer]')!;
   const pointer=async(target:Element,type:string,x:number,y:number,shiftKey=false)=>{
     const event=new dom.window.MouseEvent(type,{bubbles:true,cancelable:true,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y,shiftKey});
-    Object.defineProperty(event,'pointerId',{value:1});Object.defineProperty(event,'pointerType',{value:'mouse'});await act(async()=>{target.dispatchEvent(event);});
+    Object.defineProperty(event,'pointerId',{value:1});Object.defineProperty(event,'pointerType',{value:'mouse'});await act(async()=>{target.dispatchEvent(event);const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn(0));});
   };
   const click=async(label:string)=>{const target=dom.window.document.querySelector(`[aria-label="${label}"]`)!;assert.ok(target,label);await act(async()=>{target.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true}));});};
   return {model,svg,pointer,click,dom,commits:()=>commits,async dispose(){await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}}};
@@ -74,7 +74,7 @@ test('pointer creation holds the start, shows a live preview, commits on release
     await h.pointer(h.svg(),'pointerup',400,350);
     assert.equal(h.model.shapes.length,1);
     const original=h.model.shapes[0];assert.deepEqual(original.points[0],{x:10,y:25});assert.deepEqual(original.points[2],{x:40,y:43.75});
-    assert.equal(h.svg().querySelectorAll('circle').length,0);
+    assert.equal(h.svg().querySelectorAll('circle').length,2);
     await h.pointer(h.svg().querySelector('path[stroke="transparent"]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',100,200);
     const handles=h.svg().querySelectorAll('circle');assert.equal(handles.length,2);assert.equal(handles[1].getAttribute('stroke'),'#f5c41a');assert.equal(handles[1].getAttribute('r'),'4');
     await h.pointer(handles[0],'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',100,100);await h.pointer(h.svg(),'pointerup',100,100);
@@ -170,14 +170,14 @@ test('undo/restoring persisted drawings is not overwritten by remembered toolbar
   } finally {await h.dispose();}
 });
 
-test('all open-line handles require reselection, and endpoint edits retain the bend',async()=>{
+test('permanent line handles appear on release, timed handles on reselection, and endpoint edits retain the bend',async()=>{
   for(const tool of ['quick_arrow','quick_line','quick_arrow_temporary','quick_line_temporary'] as const) {
     const h=await harness(tool);try {
       const get=()=>h.model.shapes[0] || h.model.state.temporary[0];
       await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',400,300);
       assert.equal(h.svg().querySelectorAll('circle').length,0);
       await h.pointer(h.svg(),'pointerup',400,300);
-      assert.equal(h.svg().querySelectorAll('circle').length,0);
+      assert.equal(h.svg().querySelectorAll('circle').length,tool.endsWith('_temporary')?0:2);
       {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);}
       assert.equal(h.svg().querySelectorAll('circle').length,2);
       let circles=h.svg().querySelectorAll('circle');
@@ -281,7 +281,7 @@ test('all tool buttons share height and main icon size/weight in both panels, wi
         const css=h.dom.window.getComputedStyle(button);
         assert.equal(css.height,'34px');
         const svg=button.querySelector('svg')!;
-        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':button.getAttribute('aria-label')==='Thời gian hình tạm'?'22':'24');
+        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':button.getAttribute('aria-label')==='Thời gian hình tạm'?'20':'24');
         assert.equal(svg.getAttribute('stroke-width') || svg.querySelector('path')!.getAttribute('stroke-width'),'1.8');
       }
       assert.equal(h.dom.window.getComputedStyle(doc.querySelector('.drawing-px-control')!).fontSize,'14px');
@@ -505,5 +505,34 @@ test('coincident curve endpoints expose one dot until the endpoints separate',as
   assert.equal(h.svg().querySelectorAll('circle').length,1);
   await h.pointer(h.svg().querySelector('circle')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',80,200);
   assert.equal(h.svg().querySelectorAll('circle').length,2);assert.deepEqual(h.model.shapes[0].points.at(-1),{x:10,y:25});
+ } finally {await h.dispose();}
+});
+
+test('smart shape frames and native handles share selection across toolbar clicks, moves and group changes',async()=>{
+ const h=await harness('select',1,1,true);try {
+  const rectangle:DrawingStroke={id:'smart-rectangle',createdAt:1,pageNumber:1,color:'#ef4444',size:8,opacity:1,referenceScale:1,isSmartShape:true,shapeType:'rectangle',points:[{x:10,y:20},{x:35,y:20},{x:35,y:40},{x:10,y:40},{x:10,y:20}]};
+  const triangle:DrawingStroke={...rectangle,id:'smart-triangle',shapeType:'triangle',points:[{x:50,y:20},{x:65,y:40},{x:45,y:40},{x:50,y:20}]};
+  await act(async()=>h.model.replaceShapes([rectangle,triangle]));
+  const doc=h.dom.window.document;
+  const hit=(id:string)=>doc.querySelector(`[data-annotation-id="${id}"] path[stroke="transparent"]`)!;
+  await h.pointer(hit(rectangle.id),'pointerdown',200,250);await h.pointer(hit(rectangle.id),'pointerup',200,250);
+  assert.equal(doc.querySelectorAll('[data-smart-handle]').length,8);
+  assert.equal(doc.querySelectorAll('[data-annotation-group-frame]').length,1);
+  // A toolbar mousedown must not clear only the local handle selection.
+  await act(async()=>doc.body.dispatchEvent(new h.dom.window.MouseEvent('mousedown',{bubbles:true,button:0})));
+  assert.equal(doc.querySelectorAll('[data-smart-handle]').length,8);
+  const move=doc.querySelector('[data-annotation-move-id]')!;assert.ok(move);
+  await h.pointer(move,'pointerdown',200,250);await h.pointer(move,'pointermove',220,270);
+  assert.equal(doc.body.getAttribute('data-annotation-moving'),'true');
+  await h.pointer(move,'pointerup',220,270);
+  assert.equal(doc.body.hasAttribute('data-annotation-moving'),false);
+  assert.equal(doc.querySelectorAll('[data-smart-handle]').length,8);
+  assert.notEqual(doc.querySelector<HTMLElement>('[data-annotation-group-frame]')!.style.visibility,'hidden');
+  await h.pointer(hit(triangle.id),'pointerdown',550,300,true);await h.pointer(hit(triangle.id),'pointerup',550,300,true);
+  assert.equal(doc.querySelectorAll('[data-smart-handle]').length,0);
+  assert.equal(doc.querySelectorAll('[aria-label^="Đổi kích thước nhóm góc"]').length,4);
+  await h.pointer(hit(rectangle.id),'pointerdown',200,250,true);await h.pointer(hit(rectangle.id),'pointerup',200,250,true);
+  assert.equal(doc.querySelectorAll('[data-smart-handle]').length,4);
+  assert.equal(doc.querySelectorAll('[aria-label^="Đổi kích thước nhóm góc"]').length,0);
  } finally {await h.dispose();}
 });

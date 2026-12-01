@@ -28,15 +28,16 @@ export function QuickShapesLayer(props:Props) {
 type Interaction={mode:'create'|'move'|'handle'|'erase';pointer:number;start:DrawingPoint;last:DrawingPoint;shape?:DrawingStroke;handle?:number;temporary?:boolean;curved?:boolean;samples?:DrawingPoint[];dirty:boolean};
 function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,activeTool,drawings,onAddStroke,onUpdateStroke,onDeleteStroke,onClearSelection,selectedIds,onSelect,state}:Props & {state:NonNullable<ReturnType<typeof useQuickShapes>>}) {
   const svg=useRef<SVGSVGElement>(null),interaction=useRef<Interaction|null>(null);
-  const [freshId,setFreshId]=useState<string|null>(null);
+  const draftFrame=useRef(0);
   const [draft,updateDraft]=useState<DrawingStroke|null>(null);
   const draftRef=useRef<DrawingStroke|null>(null);
   const setDraft=(value:DrawingStroke|null)=>{draftRef.current=value;updateDraft(value);};
+  const scheduleDraft=(value:DrawingStroke)=>{draftRef.current=value;if(!draftFrame.current)draftFrame.current=requestAnimationFrame(()=>{draftFrame.current=0;updateDraft(draftRef.current);});};
+  useEffect(()=>()=>{if(draftFrame.current)cancelAnimationFrame(draftFrame.current);},[]);
   const items=useMemo(()=>[...drawings.filter(s=>s.quickShape && s.pageNumber===pageNumber),
     ...state.temporary.filter(s=>s.fileId===fileId && s.pageNumber===pageNumber),
     ...state.previewShapes.filter(s=>s.fileId===fileId && s.pageNumber===pageNumber)], [drawings,state.temporary,state.previewShapes,fileId,pageNumber]);
   const selectedId=state.selection?.fileId===fileId && state.selection.pageNumber===pageNumber?state.selection.id:null;
-  useEffect(()=>{if(selectedId!==freshId)setFreshId(null);},[selectedId]);
   const selected=items.find(s=>s.id===selectedId);
   const erasing=activeTool==='eraser' || activeTool==='quick_eraser';
   const active=isQuickShapeTool(activeTool) || erasing,interactive=active || activeTool==='select';
@@ -88,7 +89,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     capture(event);if(!shape)onClearSelection?.();window.getSelection()?.removeAllRanges();const p=point(event);
     if(erasing) {interaction.current={mode:'erase',pointer:event.pointerId,start:p,last:p,dirty:false};erase(p);return;}
     if(shape) {
-      setFreshId(null);state.select(shape,fileId);
+      state.select(shape,fileId);
       onSelect?.(shape.id,event.shiftKey);
       interaction.current={mode:handle===undefined?'move':'handle',pointer:event.pointerId,start:p,last:p,shape,handle,temporary:temporary(shape.id),dirty:false};
       setDraft(shape);return;
@@ -100,6 +101,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
       ...(kind!=='rectangle' && state.lineModes[activeTool]==='curved'?{quickPath:'freehand' as const}:{}),
       points:quickPoints(kind,p,p,event.shiftKey),color:state.settings.color,size:state.settings.size,dashStyle:state.settings.dashStyle,
       opacity:1,referenceScale:annotationCreationScale(scale,zoom)};
+    if(created.quickPath==='freehand'){const unit=scale/(created.referenceScale || 1),pad=(kind==='arrow'?Math.max(12*unit,created.size*unit*3):0)+created.size*unit/2;p.x=Math.max(pad/width*100,Math.min(100-pad/width*100,p.x));p.y=Math.max(pad/height*100,Math.min(100-pad/height*100,p.y));created.points=[{...p}];}
     state.setSelection(null);
     interaction.current={mode:'create',pointer:event.pointerId,start:p,last:p,shape:created,curved:created.quickPath==='freehand',samples:[p],temporary:activeTool.endsWith('_temporary'),dirty:false};
     setDraft(created);
@@ -110,16 +112,18 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     if(own.mode==='erase'){erase(p);return;}
     const shape=own.shape!;
     const handle=own.mode==='handle'?quickHandles(shape)[own.handle!]:null;
-    if(own.curved && own.samples){for(const sample of [...(event.nativeEvent.getCoalescedEvents?.() || []),event]){const next=point(sample);if(Math.hypot((next.x-own.samples.at(-1)!.x)*width/100,(next.y-own.samples.at(-1)!.y)*height/100)>.2)own.samples.push(next);}}
-    const points=own.mode==='create' && own.curved?own.samples!:own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey):
+    if(own.curved && own.samples){for(const sample of [...(event.nativeEvent.getCoalescedEvents?.() || []),event]){const next=point(sample);const unit=scale/(shape.referenceScale || 1),pad=(shape.quickShape==='arrow'?Math.max(12*unit,shape.size*unit*3):0)+shape.size*unit/2;next.x=Math.max(pad/width*100,Math.min(100-pad/width*100,next.x));next.y=Math.max(pad/height*100,Math.min(100-pad/height*100,next.y));if(Math.hypot((next.x-own.samples.at(-1)!.x)*width/100,(next.y-own.samples.at(-1)!.y)*height/100)>.2)own.samples.push(next);}}
+    const points=own.mode==='create' && own.curved?own.samples!.map(p=>({...p})):own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey):
       handle?moveQuickHandle(shape,own.handle!,{x:Math.max(0,Math.min(100,handle.x+p.x-own.start.x)),y:Math.max(0,Math.min(100,handle.y+p.y-own.start.y))}):translateQuickPoints(shape.points,p.x-own.start.x,p.y-own.start.y);
     const next={...shape,points};
-    setDraft(own.mode==='create'?fitQuickShape(next,width,height,scale):next);
+    const result=own.mode==='create' && !own.curved?fitQuickShape(next,width,height,scale):next;
+    if(own.curved)scheduleDraft(result);else setDraft(result);
   };
   const finish=(event:React.PointerEvent,cancel=false)=>{
     const own=interaction.current;if(!own || own.pointer!==event.pointerId)return;
     if(!cancel && own.mode!=='erase')move(event);
     const draft=draftRef.current;
+    if(draftFrame.current)cancelAnimationFrame(draftFrame.current);draftFrame.current=0;
     interaction.current=null;
     if(svg.current?.hasPointerCapture(event.pointerId))svg.current.releasePointerCapture(event.pointerId);
     if(!cancel && draft && own.dirty && own.mode!=='erase') {
@@ -130,7 +134,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
           : draft.quickPath==='freehand'?draft.points.reduce((total,p,i)=>i?total+Math.hypot((p.x-draft.points[i-1].x)*width/100,(p.y-draft.points[i-1].y)*height/100):0,0)>=4:Math.hypot((end.x-start.x)*width/100,(end.y-start.y)*height/100)>=4;
         if(valid) {
           if(own.temporary){state.store.add(draft,fileId,state.temporaryDuration);state.setSelection(null);onSelect?.('',false);}
-          else {const {id,createdAt,...payload}=draft;const savedId=onAddStroke(payload);if(savedId){setFreshId(draft.quickShape==='rectangle'?null:savedId);state.select({...draft,id:savedId},fileId);onSelect?.(savedId,false);}}
+          else {const {id,createdAt,...payload}=draft;const savedId=onAddStroke(payload);if(savedId){state.select({...draft,id:savedId},fileId);onSelect?.(savedId,false);}}
         }
       } else if(own.temporary)state.store.update(draft.id,{points:draft.points});
       else onUpdateStroke?.(draft.id,{points:draft.points});
@@ -146,7 +150,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     onPointerDown={e=>start(e)} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)}>
     {active && <rect data-quick-shape-canvas width="100%" height="100%" fill="transparent" pointerEvents="all"/>}
     {display.map(shape=>{
-      const g=quickGeometry(shape,width,height,scale),chosen=shape.id===selectedId && shape.id!==freshId && interaction.current?.mode!=='create' && (!selectedIds || selectedIds.length<2);
+      const g=quickGeometry(shape,width,height,scale),chosen=shape.id===selectedId && interaction.current?.mode!=='create' && (!selectedIds || selectedIds.length<2);
       return <TimedShapeGroup key={shape.id} shape={shape}>
         <QuickShapeVisual shape={shape} width={width} height={height} scale={scale}/>
         <path d={g.path} fill="none" stroke="transparent" strokeWidth={Math.max(18,g.lineWidth+12)}
@@ -168,9 +172,9 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
                 Math.hypot((handles[best].x-position.x)*rect.width,(handles[best].y-position.y)*rect.height)?i:best,0);
               start(e,shape,nearest);
             }}/>}
-          <circle cx={p.x/100*width+dx} cy={p.y/100*height+dy} r={4}
+          <circle data-quick-point={index} cx={p.x/100*width+dx} cy={p.y/100*height+dy} r={4}
             data-annotation-resize-handle={shape.quickShape==='rectangle' || undefined}
-            fill="white" stroke="#f5c41a" strokeWidth={1.5} style={{pointerEvents:'all',cursor:shape.quickShape!=='rectangle' && index!==1?'move':'grab',touchAction:'none'}}
+            fill="white" stroke="#f5c41a" strokeWidth={1.5} style={{pointerEvents:'all',cursor:shape.quickShape==='rectangle'?(index%2?'nesw-resize':'nwse-resize'):'move',touchAction:'none'}}
             onPointerDown={e=>start(e,shape,index)}/>
         </g>;})}
       </TimedShapeGroup>;

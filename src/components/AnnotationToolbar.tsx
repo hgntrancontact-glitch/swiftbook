@@ -1,3 +1,4 @@
+import {placeOverlayNear} from '../utils/overlayPlacement';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -80,6 +81,14 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           limits, scale, preferredAbove, preserveAnchorGap, align, fitAnchorEdges);
         toolbar.style.left = `${snapUiPixel(Math.max(limits.left,Math.min(limits.right-size.width,placement.left+offsetX*scale)),dpr)/scale}px`;
         toolbar.style.top = `${snapUiPixel(placement.top,dpr)/scale}px`;
+        const highlightId=toolbar.dataset.highlightToolbar;
+        const icon=highlightId?document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`):null;
+        if(icon && paper){
+          const placed=placeOverlayNear({...bounds,width:bounds.right-bounds.left,height:bounds.bottom-bounds.top},size,
+            {left:limits.left,top:limits.top,width:limits.right-limits.left,height:limits.bottom-limits.top},[icon.getBoundingClientRect()],{left:parseFloat(toolbar.style.left)*scale,top:placement.top},5);
+          toolbar.style.left=`${snapUiPixel(placed.left,dpr)/scale}px`;toolbar.style.top=`${snapUiPixel(placed.top,dpr)/scale}px`;
+        }
+
         toolbar.style.visibility = bounds.bottom <= topLimit || bounds.top >= bottomLimit || bounds.right <= Math.max(0, viewport?.left || 0) || bounds.left >= Math.min(window.innerWidth, viewport?.right || window.innerWidth) ? 'hidden' : 'visible';
         window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId}}));
       };

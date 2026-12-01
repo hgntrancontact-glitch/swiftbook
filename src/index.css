@@ -479,3 +479,5 @@ body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !importan
 
 
 [data-annotation-operating] {z-index:2147480000 !important;}
+
+body[data-annotation-moving] :is(.box-floating-toolbar,.ft-toolbar,.unified-group-toolbar,.floating-submenu,.highlight-popup-toolbar,.annotation-group-toolbar,[data-drawing-tools-panel],.box-handle,.ft-resize-handle,[data-quick-point],[data-quick-handle-hit],[data-stroke-endpoint],[data-smart-handle],[data-annotation-group-frame] button) {visibility:hidden !important;pointer-events:none !important;}

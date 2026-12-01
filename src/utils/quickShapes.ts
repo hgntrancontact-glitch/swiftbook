@@ -27,7 +27,10 @@ export function quickGeometry(stroke:Pick<DrawingStroke,'points'|'quickShape'|'s
   // The middle handle lies ON the curve, rather than on an invisible control point.
   const control={x:2*mid.x-(start.x+end.x)/2,y:2*mid.y-(start.y+end.y)/2};
   const samples=stroke.quickPath==='freehand'?stroke.points.map(px):undefined;
-  const previous=samples?.slice(0,-1).reverse().find(p=>Math.hypot(p.x-end.x,p.y-end.y)>.01);
+  // Derive the head from a short tail arc, rather than the last sub-pixel
+  // sample whose direction can flip while a mouse is almost stationary.
+  let previous:DrawingPoint|undefined;
+  if(samples){const span=Math.max(10*unit,lineWidth*2.5);let farthest=0;for(let i=samples.length-2;i>=0;i--){const distance=Math.hypot(end.x-samples[i].x,end.y-samples[i].y);if(distance>farthest){farthest=distance;previous=samples[i];}if(distance>=span){previous=samples[i];break;}}}
   let dx=end.x-(previous?.x ?? control.x),dy=end.y-(previous?.y ?? control.y);
   if(Math.hypot(dx,dy)<1e-6) {dx=end.x-start.x;dy=end.y-start.y;}
   const length=Math.max(12*unit,lineWidth*3),angle=Math.atan2(dy,dx);

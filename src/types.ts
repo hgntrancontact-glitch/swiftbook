@@ -24,8 +24,8 @@ export interface HighlightAnnotation {
   noteSide?: 'above' | 'below';
   /** User-adjusted UI sizes; independent of selection geometry and PDF zoom. */
   notePopupScale?: number;
-  /** Position in page percent; dimensions in popup UI units at 100%. */
-  notePopupLayout?: {x:number;y:number;width:number;height:number};
+  /** Legacy page-percent position; dimensions and optional icon offsets in popup UI units at 100%. */
+  notePopupLayout?: {x:number;y:number;width:number;height:number;anchorX?:number;anchorY?:number};
   notePopupControlsOpen?: boolean;
   toolbarControlsOpen?: boolean;
   toolbarScale?: number;

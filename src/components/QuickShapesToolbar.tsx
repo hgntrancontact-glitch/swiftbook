@@ -24,7 +24,7 @@ const pens:{tool:ActiveTool;label:string;icon:typeof Pencil;smart?:boolean}[]=[
   {tool:'smart_highlighter',label:'Highlight thông minh',icon:Highlighter,smart:true},
 ];
 function ShapeToolIcon({icon:Icon,temporary,curved}:{icon:typeof ArrowUpRight;temporary?:boolean;curved?:boolean}) {
-  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 20Q3 4 20 4"/>{Icon===ArrowUpRight&&<path d="M13 3l7 1-1 7"/>}</svg>:Icon===ArrowUpRight?
+  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 10 1 18 7"/>{Icon===ArrowUpRight&&<path d="M12 7h6V1"/>}</svg>:Icon===ArrowUpRight?
     <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4M4 4h16v16"/></svg>:
     <Icon className={className} size={24} strokeWidth={1.8} aria-hidden="true"/>;
   return temporary?<span className="drawing-temporary-icon" aria-hidden="true">{glyph('drawing-temporary-gold')}{glyph('drawing-temporary-black')}</span>:glyph();
@@ -91,7 +91,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         data-active={activeTool===tool} title={label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}>
         <Icon size={24} strokeWidth={1.8}/>{smart && <Sparkles size={10} className="drawing-smart-sparkles"/>}
       </button>)}
-      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#d9b84f'}} title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.4M3 6v5h5M12 7v5l4 1.5"/></svg></button>}
+      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#e4d390'}} title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.4M3 6v5h5M12 7v5l4 1.5"/></svg></button>}
       <span className="drawing-tools-divider"/>
       <div data-shared-drawing-controls className="drawing-shared-controls">
         <button type="button" className="drawing-tool-button drawing-control" data-active={activeTool==='eraser'} title="Xóa nét vẽ và hình" aria-label="Xóa nét vẽ và hình" onClick={()=>choose('eraser')}><Eraser size={24} strokeWidth={1.8}/></button>

@@ -18,7 +18,7 @@ type Props={docs:WorkspaceDoc[];activeId:string;activeTool:ActiveTool;disabled:b
 type Drag={docId:string;pointer:number;x:number;y:number;lastX:number;lastY:number;ids:string[];base:HistorySnapshot;
   pages:PageBounds;measured:Record<string,SelectionBounds>;bounds:SelectionBounds;clones?:Record<string,string>;corner?:number;moved:boolean};
 const editable=(target:Element|null)=>!!target?.closest('input,textarea,select,[contenteditable="true"]');
-const surface=(target:Element|null)=>target?.closest('[data-annotation-id]');
+const surface=(target:Element|null)=>target?.closest('[data-annotation-id], [data-annotation-move-id]');
 const ui=(target:Element|null)=>target?.closest('[data-highlight-note-overlay],[data-quick-shape-ui],[data-note-size-controls],.annotation-group-ui,.ft-toolbar,.unified-group-toolbar,.floating-submenu,.box-floating-toolbar,.highlight-popup-toolbar,.highlight-note-preview,#bottom-toolbar-dock');
 
 export function AnnotationSelectionController(props:Props) {
@@ -110,9 +110,9 @@ export function AnnotationSelectionController(props:Props) {
           const matrix=ink.getScreenCTM?.();if(!matrix)continue;
           const clone=ink.cloneNode(true) as SVGElement;
           clone.removeAttribute('id');clone.removeAttribute('data-annotation-id');clone.setAttribute('transform',`matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`);
-          clone.setAttribute('fill','none');clone.setAttribute('stroke','#f5c41a');clone.setAttribute('stroke-width','1.5');clone.setAttribute('vector-effect','non-scaling-stroke');clone.setAttribute('stroke-linecap','round');clone.setAttribute('stroke-linejoin','round');clone.removeAttribute('stroke-dasharray');clone.style.pointerEvents='none';clone.style.stroke='#f5c41a';clone.style.fill='none';svg.appendChild(clone);
+          clone.setAttribute('fill','none');clone.setAttribute('stroke','#f5c41a');clone.setAttribute('stroke-width','1');clone.setAttribute('vector-effect','non-scaling-stroke');clone.setAttribute('stroke-linecap','round');clone.setAttribute('stroke-linejoin','round');clone.removeAttribute('stroke-dasharray');clone.style.pointerEvents='none';clone.style.stroke='#f5c41a';clone.style.fill='none';svg.appendChild(clone);
         }
-        if(!paths.length){const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');rect.setAttribute('x',String(bounds.left-1));rect.setAttribute('y',String(bounds.top-1));rect.setAttribute('width',String(bounds.width+2));rect.setAttribute('height',String(bounds.height+2));rect.setAttribute('fill','none');rect.setAttribute('stroke','#f5c41a');rect.setAttribute('stroke-width','1.5');svg.appendChild(rect);}
+        if(!paths.length){const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');rect.setAttribute('x',String(bounds.left-1));rect.setAttribute('y',String(bounds.top-1));rect.setAttribute('width',String(bounds.width+2));rect.setAttribute('height',String(bounds.height+2));rect.setAttribute('fill','none');rect.setAttribute('stroke','#f5c41a');rect.setAttribute('stroke-width','1');svg.appendChild(rect);}
         marker.appendChild(svg);return [marker];
       }):[]));
     }
@@ -247,6 +247,7 @@ export function AnnotationSelectionController(props:Props) {
   };
   const finish=(cancel=false)=>{
     if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;
+    document.body.removeAttribute('data-annotation-moving');
     const own=drag.current;drag.current=null;if(!own){restoreElevation();return;}
     if(cancel)apply(own.docId,own.base,own.ids);
     else if(!own.moved && own.ids.length===1 && own.base.textNotes.some(n=>n.id===own.ids[0] && n.isMinimized)) {
@@ -267,9 +268,10 @@ export function AnnotationSelectionController(props:Props) {
         document.body.setAttribute('data-annotation-resizing','true');
         return; // The object's own handle edits its endpoint/corner, not the whole group.
       }
-      if(target?.closest('[data-quick-handle-hit], [data-stroke-endpoint], #smart-shape-handles, #smart-shape-handles-portal')){restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();return;}
+      if(target?.closest('[data-quick-handle-hit], [data-stroke-endpoint], [data-smart-handle]')){restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();return;}
       if(ui(target))return;
-      const id=surface(target)?.getAttribute('data-annotation-id');
+      const hit=surface(target);
+      const id=hit?.getAttribute('data-annotation-id') || hit?.getAttribute('data-annotation-move-id');
       const doc=id?docs.find(d=>annotationEntries(snapshot(d)).some(({item})=>item.id===id)):undefined;
       if(!id || !doc) {
         const column=target?.closest<HTMLElement>('[data-workspace-doc]');
@@ -340,6 +342,7 @@ export function AnnotationSelectionController(props:Props) {
       const own=drag.current;if(!own || own.pointer!==event.pointerId)return;
       event.preventDefault();event.stopImmediatePropagation();own.lastX=event.clientX;own.lastY=event.clientY;
       own.moved=own.moved || Math.hypot(own.lastX-own.x,own.lastY-own.y)>2;
+      if(own.moved && own.corner===undefined)document.body.setAttribute('data-annotation-moving','true');
       if(own.moved && !frame.current)frame.current=requestAnimationFrame(preview);
     };
     const up=(event:PointerEvent)=>{
@@ -400,10 +403,10 @@ export function AnnotationSelectionController(props:Props) {
       event.preventDefault();event.stopImmediatePropagation();
       const base=snapshot(doc);apply(doc.id,editAnnotations(base,doc.selectedIds,()=>null),[],base);latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
     };
-    const blur=()=>{restoreElevation();document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');finish(true);};
+    const blur=()=>{document.body.removeAttribute('data-annotation-moving');restoreElevation();document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');finish(true);};
     window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
     window.addEventListener('mousemove',suppressText,true);window.addEventListener('mouseup',suppressText,true);window.addEventListener('click',click,true);window.addEventListener('keydown',key,true);window.addEventListener('keyup',updateShift,true);window.addEventListener('blur',blur);
-    return()=>{restoreElevation();if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-mixed');document.body.removeAttribute('data-annotation-resizing');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('mousemove',suppressText,true);window.removeEventListener('mouseup',suppressText,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
+    return()=>{document.body.removeAttribute('data-annotation-moving');restoreElevation();if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-mixed');document.body.removeAttribute('data-annotation-resizing');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('mousemove',suppressText,true);window.removeEventListener('mouseup',suppressText,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
   },[]);
   useLayoutEffect(()=>{
     const entries=active?annotationEntries(snapshot(active)).filter(({item})=>active.selectedIds.includes(item.id)):[];

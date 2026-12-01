@@ -95,7 +95,14 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);assert.equal(model.note.notePopupControlsOpen,false);
     pageTop=-250;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
-    await act(async()=>model.select(true));await flush(); // moving the interactive overlay between base/elevated portals must not reset the side
+    await act(async()=>model.select(true));await flush();
+    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
+    await act(async()=>{
+      const highlight=doc.querySelector('[data-annotation-id="h"]')!;
+      for(const type of ['mousedown','click','contextmenu'])highlight.dispatchEvent(new dom.window.MouseEvent(type,{bubbles:true}));
+    });await flush();
+    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
+    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush(); // moving the interactive overlay between base/elevated portals must not reset the side
     assert.equal(icon().dataset.popupDirection,'above');
     const toolbar=doc.querySelector<HTMLElement>('.highlight-popup-toolbar')!,toolbarZoom=Number(toolbar.style.zoom);
     await click('Ẩn chỉnh kích thước toolbar Highlight');await click('Hiện chỉnh kích thước toolbar Highlight');await click('Phóng lớn toolbar Highlight');await flush();
@@ -112,7 +119,14 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     await iconClick(1);await iconClick(2);
     await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush();
     await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
-    assert.ok(doc.querySelector('.highlight-popup-toolbar'));assert.equal(model.note.noteSide,'below');
+    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
+    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush();
+    assert.ok(doc.querySelector('.highlight-popup-toolbar'));
+    await click('Thu toolbar Highlight');await flush();assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
+    await click('Mở toolbar Highlight');await flush();assert.ok(doc.querySelector('.highlight-popup-toolbar'));
+    await act(async()=>new Promise(resolve=>setTimeout(resolve,120)));
+    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true})));await flush();
+    assert.ok(doc.querySelector('.highlight-popup-toolbar')); // moving the same Highlight must only hide the toolbar, not dismiss it
     assert.equal(JSON.stringify(model.note.rects),rects);
   } finally {
     await act(async()=>root.unmount());dom.window.close();
