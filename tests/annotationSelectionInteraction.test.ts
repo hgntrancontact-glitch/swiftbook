@@ -116,7 +116,7 @@ test('the group frame follows zoom synchronously and copying selects the copies'
     const original=item.getBoundingClientRect();
     item.getBoundingClientRect=()=>({...original,left:10,right:original.right});
     item.dispatchEvent(new h.dom.window.Event('pdf-zoom-frame'));
-    assert.equal(frame.style.left,'8px');
+    assert.equal(frame.style.left,'9px');
     await h.click('Sao chép nhóm');
     assert.equal(annotationEntries(h.model.doc).length,11);
     assert.equal(h.model.doc.selectedIds.length,5);

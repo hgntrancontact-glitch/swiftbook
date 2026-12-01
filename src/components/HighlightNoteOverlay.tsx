@@ -300,6 +300,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     <div ref={rootRef} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} className="absolute inset-0 pointer-events-none z-[90000]" onMouseLeave={event => {
       if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return;
       if(event.relatedTarget instanceof Element && event.relatedTarget.closest(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`))return;
+      if(event.relatedTarget instanceof Element && event.relatedTarget.closest('.sticky-note-paper'))return;
       if(interaction.current)return;
       setHovered(false);onLeave();
     }}>

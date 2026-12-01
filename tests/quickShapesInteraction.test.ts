@@ -70,13 +70,13 @@ test('pointer creation holds the start, shows a live preview, commits on release
     assert.equal(h.model.cleared,1);
     await h.pointer(h.svg(),'pointermove',400,350);
     assert.equal(h.model.shapes.length,0);assert.ok(h.svg().querySelectorAll('path').length>=2);
-    assert.equal(h.svg().querySelectorAll('circle').length,0);
+    assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,0);
     await h.pointer(h.svg(),'pointerup',400,350);
     assert.equal(h.model.shapes.length,1);
     const original=h.model.shapes[0];assert.deepEqual(original.points[0],{x:10,y:25});assert.deepEqual(original.points[2],{x:40,y:43.75});
-    assert.equal(h.svg().querySelectorAll('circle').length,2);
+    assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,2);
     await h.pointer(h.svg().querySelector('path[stroke="transparent"]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',100,200);
-    const handles=h.svg().querySelectorAll('circle');assert.equal(handles.length,2);assert.equal(handles[1].getAttribute('stroke'),'#f5c41a');assert.equal(handles[1].getAttribute('r'),'4');
+    const handles=h.svg().querySelectorAll('[data-quick-point]');assert.equal(handles.length,2);assert.equal(handles[1].getAttribute('stroke'),'#f5c41a');assert.equal(handles[1].getAttribute('width'),'7');
     await h.pointer(handles[0],'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',100,100);await h.pointer(h.svg(),'pointerup',100,100);
     assert.deepEqual(h.model.shapes[0].points[1],{x:25,y:28.125});assert.deepEqual(h.model.shapes[0].points[2],original.points[2]);
     const path=h.svg().querySelector('path[stroke="transparent"]')!;
@@ -89,7 +89,7 @@ test('Shift can be pressed while the pointer is stationary; release uses the fin
   const h=await harness('quick_line');try {
     await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',400,350);
     await act(async()=>{h.dom.window.dispatchEvent(new h.dom.window.KeyboardEvent('keydown',{key:'Shift',bubbles:true}));});
-    assert.equal(h.svg().querySelectorAll('circle').length,0);
+    assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,0);
     assert.ok(h.svg().querySelector('[data-quick-shape-hit] > g > path')!.getAttribute('d')!.includes('Q 250 200 400 200'));
     await h.pointer(h.svg(),'pointerup',450,360,true);
     assert.deepEqual(h.model.shapes[0].points[2],{x:45,y:25});
@@ -132,7 +132,7 @@ test('rectangle keeps its top-left during creation and can be resized from its y
     assert.equal(h.model.shapes.length,0);
     await h.pointer(h.svg(),'pointerup',400,500);
     assert.deepEqual(h.model.shapes[0].points,[{x:10,y:25},{x:40,y:62.5}]);
-    const handles=h.svg().querySelectorAll('circle');assert.equal(handles.length,4);
+    const handles=h.svg().querySelectorAll('[data-quick-point]');assert.equal(handles.length,4);
     await h.pointer(handles[2],'pointerdown',400,500);await h.pointer(h.svg(),'pointerup',500,600);
     assert.deepEqual(h.model.shapes[0].points,[{x:10,y:25},{x:50,y:75}]);
   } finally {await h.dispose();}
@@ -175,30 +175,30 @@ test('permanent line handles appear on release, timed handles on reselection, an
     const h=await harness(tool);try {
       const get=()=>h.model.shapes[0] || h.model.state.temporary[0];
       await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',400,300);
-      assert.equal(h.svg().querySelectorAll('circle').length,0);
+      assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,0);
       await h.pointer(h.svg(),'pointerup',400,300);
-      assert.equal(h.svg().querySelectorAll('circle').length,tool.endsWith('_temporary')?0:2);
+      assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,tool.endsWith('_temporary')?0:2);
       {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);}
-      assert.equal(h.svg().querySelectorAll('circle').length,2);
-      let circles=h.svg().querySelectorAll('circle');
+      assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,2);
+      let circles=h.svg().querySelectorAll('[data-quick-point]');
       assert.equal(h.svg().querySelector('[data-quick-handle-hit="1"]'),null);
       const before=get().points.map(p=>({...p}));
-      circles=h.svg().querySelectorAll('circle');
+      circles=h.svg().querySelectorAll('[data-quick-point]');
       const preview=h.svg().querySelector('[data-quick-shape-hit] > g')!.innerHTML;
       await h.pointer(circles[0],'pointerdown',102,202);await h.pointer(h.svg(),'pointermove',102,202);
       assert.equal(h.svg().querySelector('[data-quick-shape-hit] > g')!.innerHTML,preview);
       await h.pointer(h.svg(),'pointerup',152,242);
       assert.deepEqual(get().points,[{x:before[0].x+5,y:before[0].y+5},{x:before[1].x+2.5,y:before[1].y+2.5},before[2]]);
       const moved=get().points.map(p=>({...p}));
-      circles=h.svg().querySelectorAll('circle');const end=moved[2];
+      circles=h.svg().querySelectorAll('[data-quick-point]');const end=moved[2];
       await h.pointer(circles[1],'pointerdown',end.x*10,end.y*8);
       await h.pointer(h.svg(),'pointerup',end.x*10-20,end.y*8+16);
       assert.deepEqual(get().points,[moved[0],{x:moved[1].x-1,y:moved[1].y+1},{x:moved[2].x-2,y:moved[2].y+2}]);
       await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
-      assert.equal(h.svg().querySelectorAll('circle').length,0);
+      assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,0);
       const hit=h.svg().querySelector('path[stroke="transparent"]')!;
       await h.pointer(hit,'pointerdown',200,200);await h.pointer(h.svg(),'pointerup',200,200);
-      assert.equal(h.svg().querySelectorAll('circle').length,2);
+      assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,2);
     } finally {await h.dispose();}
   }
 });
@@ -370,7 +370,7 @@ test('nearby handle targets edit the closest endpoint without enlarging the visi
         const dot=before[index],x=dot.x*10+8,y=dot.y*8+8;
         const target=h.svg().querySelector(`[data-quick-handle-hit="${index}"]`)!;
         assert.equal(target.getAttribute('width'),'22');
-        for(const circle of h.svg().querySelectorAll('circle'))assert.equal(circle.getAttribute('r'),'4');
+        for(const circle of h.svg().querySelectorAll('[data-quick-point]'))assert.equal(circle.getAttribute('width'),'7');
         await h.pointer(target,'pointerdown',x,y);
         await h.pointer(h.svg(),'pointerup',x+20,y+16);
         assert.ok(Math.abs(get().points[index].x-dot.x-2)<1e-10);assert.ok(Math.abs(get().points[index].y-dot.y-2)<1e-10);
@@ -457,7 +457,7 @@ test('timer menu changes only future temporary shapes and normal shapes are sele
     await h.pointer(h.svg(),'pointerdown',100,400);await h.pointer(h.svg(),'pointerup',400,400);
     const temporary=h.model.state.temporary[0];
     assert.ok(temporary.expiresAt-Date.now()>4800);
-    assert.equal(h.svg().querySelectorAll('circle').length,0);
+    assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,0);
     await act(async()=>h.model.state.reset());
     assert.equal(h.model.state.temporaryDuration,3);assert.equal(h.model.state.temporary.length,0);
   } finally {await h.dispose();}
@@ -473,7 +473,7 @@ test('Selection mode delegates quick-shape handles to their endpoint editor rath
       const hit=h.svg().querySelector('path[stroke="transparent"]')!;
       await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);
       const before=h.model.shapes[0].points.map(p=>({...p}));
-      const handle=h.svg().querySelector(tool==='quick_rectangle'?'circle':'[data-quick-handle-hit="0"]')!;
+      const handle=h.svg().querySelector(tool==='quick_rectangle'?'[data-quick-point]':'[data-quick-handle-hit="0"]')!;
       await h.pointer(handle,'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',80,180);await h.pointer(h.svg(),'pointerup',80,180);
       const after=h.model.shapes.find(s=>s.id===id)!.points;
       assert.deepEqual(after.at(-1),before.at(-1));assert.notDeepEqual(after[0],before[0]);
@@ -512,9 +512,9 @@ test('coincident curve endpoints expose one dot until the endpoints separate',as
   assert.equal(h.model.shapes.length,1);
   await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
   await h.pointer(h.svg().querySelector('path[stroke="transparent"]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',100,200);
-  assert.equal(h.svg().querySelectorAll('circle').length,1);
-  await h.pointer(h.svg().querySelector('circle')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',80,200);
-  assert.equal(h.svg().querySelectorAll('circle').length,2);assert.deepEqual(h.model.shapes[0].points.at(-1),{x:10,y:25});
+  assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,1);
+  await h.pointer(h.svg().querySelector('[data-quick-point]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',80,200);
+  assert.equal(h.svg().querySelectorAll('[data-quick-point]').length,2);assert.deepEqual(h.model.shapes[0].points.at(-1),{x:10,y:25});
  } finally {await h.dispose();}
 });
 

@@ -38,6 +38,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           anchors=(anchorIds || [anchorId]).map(id=>document.getElementById(id)).filter((el):el is HTMLElement=>!!el);
           if(!anchors.length){toolbar.style.visibility='hidden';return;}anchor=anchors[0];
         }
+        toolbar.dataset.annotationOwner=anchor.closest('[data-annotation-id]')?.getAttribute('data-annotation-id') || '';
         const rects = anchors.map(el => el.getBoundingClientRect());
         const bounds = { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
         const viewport = anchor.closest('.pdf-viewport-container')?.getBoundingClientRect();

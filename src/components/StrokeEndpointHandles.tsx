@@ -19,11 +19,11 @@ export function StrokeEndpointHandles({stroke,onUpdate}:{
     onUpdate(stroke.id,{points},current.changed);
     current.changed=true;
   };
-  return <div data-quick-shape-ui className="absolute inset-0 pointer-events-none z-[35000]">
+  return <div data-quick-shape-ui data-annotation-owner={stroke.id} className="absolute inset-0 pointer-events-none z-[35000]">
     {[0,stroke.points.length-1].map(index=><button key={index} type="button"
       data-stroke-endpoint={index===0?'start':'end'}
       aria-label={index===0?'Kéo đầu nét':'Kéo cuối nét'}
-      className="absolute -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow pointer-events-auto cursor-move before:content-[''] before:absolute before:-inset-2 before:rounded-full"
+      className="annotation-selection-handle absolute -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow pointer-events-auto cursor-move before:content-[''] before:absolute before:-inset-2 before:rounded-full"
       style={{left:`${stroke.points[index].x}%`,top:`${stroke.points[index].y}%`,touchAction:'none'}}
       onClick={event=>event.stopPropagation()}
       onMouseDown={event=>event.stopPropagation()}

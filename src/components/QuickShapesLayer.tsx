@@ -158,7 +158,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
         {chosen && interactive && !erasing && quickHandles(shape).map((p,index)=>{
           if(shape.quickShape!=='rectangle' && index!==0 && index!==shape.points.length-1)return null;
           if(shape.quickShape!=='rectangle' && index>0 && Math.hypot((p.x-shape.points[0].x)*width/100,(p.y-shape.points[0].y)*height/100)<.5)return null;
-          const pad=g.lineWidth/2+1.25*width/Math.max(1,svg.current?.getBoundingClientRect().width || width);
+          const pad=g.lineWidth/2+.5*width/Math.max(1,svg.current?.getBoundingClientRect().width || width);
           const dx=shape.quickShape==='rectangle'?(p.x<(shape.points[0].x+shape.points[1].x)/2?-pad:pad):0;
           const dy=shape.quickShape==='rectangle'?(p.y<(shape.points[0].y+shape.points[1].y)/2?-pad:pad):0;
           return <g key={index}>
@@ -172,9 +172,9 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
                 Math.hypot((handles[best].x-position.x)*rect.width,(handles[best].y-position.y)*rect.height)?i:best,0);
               start(e,shape,nearest);
             }}/>}
-          <circle data-quick-point={index} cx={p.x/100*width+dx} cy={p.y/100*height+dy} r={4}
+          <rect data-quick-point={index} x={p.x/100*width+dx-3.5} y={p.y/100*height+dy-3.5} width={7} height={7}
             data-annotation-resize-handle={shape.quickShape==='rectangle' || undefined}
-            fill="white" stroke="#f5c41a" strokeWidth={1.5} style={{pointerEvents:'all',cursor:shape.quickShape==='rectangle'?(index%2?'nesw-resize':'nwse-resize'):'move',touchAction:'none'}}
+            fill="white" stroke="#f5c41a" strokeWidth={1} style={{pointerEvents:'all',cursor:shape.quickShape==='rectangle'?(index%2?'nesw-resize':'nwse-resize'):'move',touchAction:'none'}}
             onPointerDown={e=>start(e,shape,index)}/>
         </g>;})}
       </TimedShapeGroup>;

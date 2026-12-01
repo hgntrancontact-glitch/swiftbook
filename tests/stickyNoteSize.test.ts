@@ -17,9 +17,11 @@ test('note −/+ scales one whole paper, survives zoom/save/reload and keeps man
   for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
   dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
     const page=(this as HTMLElement).closest<HTMLElement>('[data-page-container]')!;
-    const width=parseFloat(page?.style.width || '') || 900,height=parseFloat(page?.style.height || '') || 600;
+    let width=parseFloat(page?.style.width || '') || 900,height=parseFloat(page?.style.height || '') || 600;
+    if(this.hasAttribute('data-note-paper')){width=parseFloat(this.style.width)*Number(this.style.zoom);height=parseFloat(this.style.height)*Number(this.style.zoom);}
     return {left:0,top:0,right:width,bottom:height,width,height,x:0,y:0,toJSON(){}};
   };
+  dom.window.HTMLElement.prototype.setPointerCapture=function(){};
   const initial:TextNoteAnnotation[]=['one','two'].map(id=>({id,createdAt:1,pageNumber:1,x:20,y:30,text:'First\nSecond',color:'#ffde59',referenceScale:1}));
   let saved=initial,setZoom!:(zoom:number)=>void;
   function App(){const [notes,update]=useState(saved),[zoom,changeZoom]=useState(1);saved=notes;setZoom=changeZoom;
@@ -58,10 +60,11 @@ test('note −/+ scales one whole paper, survives zoom/save/reload and keeps man
     await click('Hiện chỉnh kích thước giấy note');
     for(let i=0;i<6;i++)await click('Thu nhỏ giấy note');
     assert.equal(saved[0].sizeMultiplier,.5);assert.equal((paper().querySelector('[aria-label="Thu nhỏ giấy note"]') as HTMLButtonElement).disabled,true);
-    const start=actual();const handle=paper().children[3];
-    await act(async()=>{handle.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true,clientX:10,clientY:10}));});
-    await act(async()=>dom.window.dispatchEvent(new dom.window.MouseEvent('mousemove',{clientX:660,clientY:210})));
-    await act(async()=>dom.window.dispatchEvent(new dom.window.MouseEvent('mouseup')));
+    const start=actual();const handle=paper().querySelector('[data-sticky-resize="se"]')!;
+    const pointer=(target:EventTarget,type:string,x=0,y=0)=>{const event=new dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0});Object.defineProperty(event,'pointerId',{value:1});target.dispatchEvent(event);};
+    await act(async()=>pointer(handle,'pointerdown',10,10));
+    await act(async()=>pointer(dom.window,'pointermove',660,210));
+    await act(async()=>pointer(dom.window,'pointerup',660,210));
     near(actual().width,start.width+650);near(actual().height,start.height+200);near(actual().scale,start.scale);
     assert.equal(saved[0].dimensionUnit,'percent');assert.ok(saved[0].width!>100); // no legacy px/% ambiguity after scaling a wide custom frame
     const expected=actual(),shapes:number[][]=[],fonts:string[]=[],state:any={};

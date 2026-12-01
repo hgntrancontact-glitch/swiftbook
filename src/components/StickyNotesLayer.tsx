@@ -419,6 +419,8 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
                 containerRef={containerRef}
                 scale={scale}
                 isDragging={isDragging}
+                isSelected={!!isSelected && (!selectedIds || selectedIds.length===1)}
+                canResize={!selectedIds || selectedIds.length<2}
               />
             )}
           </div>
@@ -438,6 +440,8 @@ interface ExpandedStickyNoteProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   scale?: number;
   isDragging?:boolean;
+  isSelected?:boolean;
+  canResize?:boolean;
 }
 
 const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
@@ -450,6 +454,8 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
   containerRef,
   scale = 1.0,
   isDragging=false,
+  isSelected=false,
+  canResize=true,
 }) => {
   const noteScale = scale / (note.referenceScale || 1);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -505,12 +511,14 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
   },[note.x,note.y,size.width,size.height,isDragging]);
 
   const handleResizeStart = (
-    e: React.MouseEvent,
+    e: React.PointerEvent<HTMLDivElement>,
     dir: 'nw' | 'ne' | 'sw' | 'se' | 'e' | 's' | 'w' | 'n'
   ) => {
+    if(e.button!==0)return;
     e.stopPropagation();
     e.preventDefault();
     if (!containerRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     resizingRef.current=true;
 
     elevatePageZIndex(pageNumber);
@@ -519,10 +527,12 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
     const startY = e.clientY;
     const startW = size.width;
     const startH = size.height;
-    const fitted=getDims();
-    const startNoteX = fitted.x;
-    const startNoteY = fitted.y;
-    const rect = containerRef.current.getBoundingClientRect();
+    const pageRect = containerRef.current.closest('[data-page-container]')!.getBoundingClientRect();
+    const paperRect=noteBoxRef.current!.getBoundingClientRect();
+    const live=paperRect.width/Math.max(1,startW);
+    const startNoteX = (paperRect.left-pageRect.left)/pageRect.width*100;
+    const startNoteY = (paperRect.top-pageRect.top)/pageRect.height*100;
+    const rect = {width:pageRect.width/live,height:pageRect.height/live};
     const parentStickyEl = document.getElementById(`sticky-${note.id}`);
 
     let latestW = startW;
@@ -530,9 +540,10 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
     let latestNoteX = startNoteX;
     let latestNoteY = startNoteY;
 
-    const onMouseMove = (moveEvent: MouseEvent) => {
-      const dx = moveEvent.clientX - startX;
-      const dy = moveEvent.clientY - startY;
+    const onMouseMove = (moveEvent: PointerEvent) => {
+      if(moveEvent.pointerId!==e.pointerId)return;
+      const dx = (moveEvent.clientX - startX)/live;
+      const dy = (moveEvent.clientY - startY)/live;
 
       let newW = startW;
       let newH = startH;
@@ -549,6 +560,10 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
         newH = Math.min(rect.height * 0.95, Math.max(100 * size.scale, startH - dy));
       }
 
+      // Keep the opposite edge pinned while respecting this paper's page edges.
+      const maxWidth=dir.includes('w')?startNoteX/100*rect.width+startW:rect.width-startNoteX/100*rect.width;
+      const maxHeight=dir.includes('n')?startNoteY/100*rect.height+startH:rect.height-startNoteY/100*rect.height;
+      newW=Math.min(newW,maxWidth);newH=Math.min(newH,maxHeight);
       let newNoteX = startNoteX;
       let newNoteY = startNoteY;
 
@@ -571,10 +586,12 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
       }
     };
 
-    const onMouseUp = () => {
+    const onMouseUp = (event:PointerEvent) => {
+      if(event.pointerId!==e.pointerId)return;
       resizingRef.current=false;
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('pointermove', onMouseMove);
+      window.removeEventListener('pointerup', onMouseUp);
+      window.removeEventListener('pointercancel', onMouseUp);
 
       const finalWidthPct = Number(((latestW / size.multiplier / rect.width) * 100).toFixed(2));
       const finalHeightPct = Number(((latestH / size.multiplier / rect.height) * 100).toFixed(2));
@@ -590,8 +607,9 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
       resetPageZIndex(pageNumber);
     };
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('pointermove', onMouseMove);
+    window.addEventListener('pointerup', onMouseUp);
+    window.addEventListener('pointercancel', onMouseUp);
   };
 
   const headerH = PAPER.header;
@@ -624,15 +642,14 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
       }}
       onFocusCapture={() => elevatePageZIndex(pageNumber)}
     >
-      {/* Corner and Edge handles for free-form resizing */}
-      <div onMouseDown={(e) => handleResizeStart(e, 'nw')} className="absolute -top-1.5 -left-1.5 w-5 h-5 cursor-nwse-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'ne')} className="absolute -top-1.5 -right-1.5 w-5 h-5 cursor-nesw-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'sw')} className="absolute -bottom-1.5 -left-1.5 w-5 h-5 cursor-nesw-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'se')} className="absolute -bottom-1.5 -right-1.5 w-5 h-5 cursor-nwse-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'e')} className="absolute top-4 bottom-4 -right-1.5 w-3 cursor-ew-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 's')} className="absolute -bottom-1.5 left-4 right-4 h-3 cursor-ns-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'w')} className="absolute top-4 bottom-4 -left-1.5 w-3 cursor-ew-resize z-[100]" />
-      <div onMouseDown={(e) => handleResizeStart(e, 'n')} className="absolute -top-1.5 left-4 right-4 h-3 cursor-ns-resize z-[100]" />
+      {/* Eight native controls; the shared controller must leave resize to the paper. */}
+      {canResize && (['nw','ne','sw','se','e','s','w','n'] as const).map(dir=><div key={dir}
+        data-sticky-resize={dir} data-annotation-resize-handle
+        onPointerDown={event=>handleResizeStart(event,dir)}
+        className="absolute pointer-events-auto z-[100] cursor-move"
+        style={{left:dir.includes('w')?`-${.5/size.scale}px`:dir.includes('e')?`calc(100% + ${.5/size.scale}px)`:'50%',top:dir.includes('n')?`-${.5/size.scale}px`:dir.includes('s')?`calc(100% + ${.5/size.scale}px)`:'50%',width:18/size.scale,height:18/size.scale,transform:'translate(-50%,-50%)',touchAction:'none',cursor:dir.length===1?(dir==='e'||dir==='w'?'ew-resize':'ns-resize'):(dir==='nw'||dir==='se'?'nwse-resize':'nesw-resize')}}>
+        {isSelected && <span className="annotation-selection-handle absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none" style={{width:7/size.scale,height:7/size.scale,borderWidth:1/size.scale}}/>}
+      </div>)}
 
       <div
         className="absolute inset-0 overflow-hidden pointer-events-none flex flex-col"

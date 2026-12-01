@@ -15,7 +15,8 @@ export function annotationInkElements(element:Element):Element[] {
         (path.getAttribute('stroke') || style.stroke)!=='none';
     });
   }
-  return [element];
+  // Native CSS zoom changes the paper's visual bounds independently of its wrapper.
+  return [element.querySelector('[data-note-paper],[data-sticky-note-icon]') || element];
 }
 function screenStrokeRatio(path:SVGGraphicsElement,style:CSSStyleDeclaration):number {
   if((path.getAttribute('vector-effect') || style.vectorEffect)==='non-scaling-stroke') {
@@ -28,7 +29,14 @@ function screenStrokeRatio(path:SVGGraphicsElement,style:CSSStyleDeclaration):nu
 }
 export function annotationInkBounds(elements:Element[]):ScreenBounds|null {
   const rects=elements.flatMap(element=>annotationInkElements(element).map(ink=>{
-    const rect=ink.getBoundingClientRect();
+    let rect=ink.getBoundingClientRect();
+    // Browser path client rects may include conservative stroke/miter padding.
+    // Start from SVG geometry, then add the actual visible stroke exactly once.
+    if(ink.tagName.toLowerCase()==='path') {
+      const path=ink as SVGGraphicsElement,matrix=path.getScreenCTM?.();
+      if(matrix && path.getBBox){const b=path.getBBox();const corners=[[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]].map(([x,y])=>({left:matrix.a*x+matrix.c*y+matrix.e,top:matrix.b*x+matrix.d*y+matrix.f}));
+        const bounds=unionBounds(corners.map(p=>({...p,right:p.left,bottom:p.top})));if(bounds)rect={...rect,...bounds};}
+    }
     if(!rect.width && !rect.height)return null;
     let pad=0;
     if(ink.tagName.toLowerCase()==='path') {

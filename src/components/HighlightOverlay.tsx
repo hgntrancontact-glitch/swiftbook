@@ -83,7 +83,8 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   }), [highlights, pageNumber]);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
   useEffect(()=>{
-    if(selectedIds && (selectedIds.length!==1 || selectedIds[0]!==activeHighlightId))setActiveHighlightId(null);
+    const selectingPaper=selectedIds?.length && selectedIds.every(id=>document.querySelector(`[data-annotation-id="${CSS.escape(id)}"]`)?.closest('.sticky-note-paper'));
+    if(!selectingPaper && selectedIds && (selectedIds.length!==1 || selectedIds[0]!==activeHighlightId))setActiveHighlightId(null);
   },[selectedIds?.join('|'),pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
   const [hoveredNoteHlId, setHoveredNoteHlId] = useState<string | null>(null);
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
@@ -138,6 +139,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
         .find(el => el.dataset.highlightNoteOverlay === hoveredNoteHlId && el.dataset.highlightNoteOwner === previewOwner);
       if (overlay?.contains(target)){previewHold.current=null;return;}
       if(overlay?.hasAttribute('data-highlight-note-interacting'))return;
+      if(target instanceof Element && target.closest('.sticky-note-paper'))return;
       if(target instanceof Element && target.closest(`[data-highlight-toolbar="${CSS.escape(hoveredNoteHlId)}"]`))return;
       if(previewHold.current===hoveredNoteHlId && event.movementX===0 && event.movementY===0)return;
       previewHold.current=null;
@@ -166,7 +168,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     const handleGlobalClickAway = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
-      if (el?.closest?.('[data-highlight-note-overlay], .highlight-popup-toolbar, .highlight-note-preview') || el?.closest(`[data-annotation-id="${CSS.escape(activeHighlightId)}"]`)) {
+      if (el?.closest?.('[data-highlight-note-overlay], .highlight-popup-toolbar, .highlight-note-preview, .sticky-note-paper') || el?.closest(`[data-annotation-id="${CSS.escape(activeHighlightId)}"]`)) {
         return;
       }
       setActiveHighlightId(null);

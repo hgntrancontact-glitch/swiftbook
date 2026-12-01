@@ -35,3 +35,15 @@ test('non-scaling stroke measurement still includes an outer live CSS pinch',()=
   assert.deepEqual(annotationInkBounds([path]),{left:12,top:32,right:128,bottom:48,width:116,height:16});
   dom.window.close();
 });
+
+test('selection uses the zoomed Note paper and SVG geometry rather than padded wrappers/client rects',()=>{
+ const dom=new JSDOM('<div id="note"><div data-note-paper></div></div><svg><path stroke="red" stroke-width="8"/></svg>');
+ const rect=(left:number,top:number,width:number,height:number)=>({left,top,right:left+width,bottom:top+height,width,height,x:left,y:top,toJSON(){}});
+ const note=dom.window.document.querySelector('#note')!,paper=note.firstElementChild!;
+ note.getBoundingClientRect=()=>rect(10,20,400,300);paper.getBoundingClientRect=()=>rect(10,20,224,184);
+ assert.deepEqual(annotationInkBounds([note]),{left:10,top:20,right:234,bottom:204,width:224,height:184});
+ const path=dom.window.document.querySelector('path')!;path.getBoundingClientRect=()=>rect(-100,-100,1000,1000);
+ Object.assign(path,{getBBox:()=>({x:10,y:20,width:40,height:30}),getScreenCTM:()=>({a:2,b:0,c:0,d:2,e:100,f:200})});
+ assert.deepEqual(annotationInkBounds([path]),{left:112,top:232,right:208,bottom:308,width:96,height:76});
+ dom.window.close();
+});

@@ -274,7 +274,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       const root=smartHandlesRef.current;if(!root || !selectedStrokeId)return;
       const elements=Array.from(document.querySelectorAll(`[data-annotation-id="${CSS.escape(selectedStrokeId)}"]`));
       const ink=annotationInkBounds(elements);if(!ink)return;
-      const left=ink.left-1.25,right=ink.right+1.25,top=ink.top-1.25,bottom=ink.bottom+1.25;
+      const left=ink.left-.5,right=ink.right+.5,top=ink.top-.5,bottom=ink.bottom+.5;
       root.querySelectorAll<HTMLElement>('[data-smart-handle]').forEach(handle=>{
         const id=handle.dataset.smartHandle!;
         handle.style.left=`${id.includes('w')?left:id.includes('e')?right:(left+right)/2}px`;
@@ -1360,10 +1360,10 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
           // Convert percentage coordinates relative to origin page into fixed screen pixel coordinates
           const ink=annotationInkBounds(Array.from(document.querySelectorAll(`[data-annotation-id="${CSS.escape(activeMovingStroke.id)}"]`)));
-          const screenMinX = ink?ink.left-1.25:pageRect.left + (minX / 100) * pageRect.width;
-          const screenMinY = ink?ink.top-1.25:pageRect.top + (minY / 100) * pageRect.height;
-          const screenW = ink?ink.width+2.5:(w / 100) * pageRect.width;
-          const screenH = ink?ink.height+2.5:(h / 100) * pageRect.height;
+          const screenMinX = ink?ink.left-.5:pageRect.left + (minX / 100) * pageRect.width;
+          const screenMinY = ink?ink.top-.5:pageRect.top + (minY / 100) * pageRect.height;
+          const screenW = ink?ink.width+1:(w / 100) * pageRect.width;
+          const screenH = ink?ink.height+1:(h / 100) * pageRect.height;
 
           // 4 Corner Handles (NW, NE, SE, SW) for all shapes
           const cornerHandles: Array<{
@@ -1397,7 +1397,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
           return createPortal(
             <div
-              ref={smartHandlesRef} id="smart-shape-handles-portal"
+              ref={smartHandlesRef} id="smart-shape-handles-portal" data-annotation-owner={selectedStroke.id}
               className="fixed inset-0 pointer-events-none z-[99999999] select-none"
               onMouseEnter={() => {
                 if (isDrawingMode) setIsHoveringShape(true);
@@ -1431,7 +1431,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {cornerHandles.map((handle) => (
                 <div
                   key={handle.id} data-smart-handle={handle.id}
-                  className="fixed -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow-lg pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
+                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
                   style={{
                     left: `${handle.screenX}px`,
                     top: `${handle.screenY}px`,
@@ -1453,7 +1453,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {edgeHandles.map((handle) => (
                 <div
                   key={handle.id} data-smart-handle={handle.id}
-                  className="fixed -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow-lg pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
+                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
                   style={{
                     left: `${handle.screenX}px`,
                     top: `${handle.screenY}px`,

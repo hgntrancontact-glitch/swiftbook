@@ -458,9 +458,7 @@ body[data-annotation-shift] [data-quick-shape-canvas] {
 body[data-annotation-shift] [data-quick-shape-hit] > path {
   pointer-events:stroke !important;
 }
-body[data-annotation-resizing] :is(.box-floating-toolbar, .ft-toolbar, .unified-group-toolbar, .floating-submenu, .highlight-popup-toolbar, .annotation-group-toolbar, [data-drawing-tools-panel]) {
-  visibility:hidden !important;
-}
+
 
 @keyframes quick-shape-expire { from {opacity:1} to {opacity:0} }
 .drawing-timer-popover {display:flex;flex-direction:column;min-width:150px;padding:6px;}
@@ -480,4 +478,6 @@ body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !importan
 
 [data-annotation-operating] {z-index:2147480000 !important;}
 
-body[data-annotation-moving] :is(.box-floating-toolbar,.ft-toolbar,.unified-group-toolbar,.floating-submenu,.highlight-popup-toolbar,.annotation-group-toolbar,[data-drawing-tools-panel],.box-handle,.ft-resize-handle,[data-quick-point],[data-quick-handle-hit],[data-stroke-endpoint],[data-smart-handle],[data-annotation-group-frame] button) {visibility:hidden !important;pointer-events:none !important;}
+/* One visual handle style; each tool retains its own control count. */
+.annotation-selection-handle {width:7px;height:7px;box-sizing:border-box;border:1px solid #f5c41a;background:#fff;border-radius:0;box-shadow:none;outline:none;}
+[data-annotation-controls-hidden] {visibility:hidden !important;pointer-events:none !important;}

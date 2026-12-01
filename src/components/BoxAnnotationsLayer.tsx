@@ -579,14 +579,6 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
 
             {/* 8 Smart Resize Handles (4 corners + 4 edge centers) */}
             {isSelected && !isMultiSelected && (() => {
-              // Smart adaptive size calculation:
-              // Smaller, cleaner base size (7.5px - 8px down from old 14px)
-              // Auto-adapts if box is small to prevent handle collisions, and scales gracefully with zoom
-              const minDim = Math.min(box.width, box.height);
-              const autoScaleFactor = Math.min(1, Math.max(0.6, minDim / 4.0));
-              const baseHandleSize = 8;
-              const handleSizePx = Math.max(5, Math.min(9, Math.round(baseHandleSize * autoScaleFactor)));
-
               const resizeHandleDefs: {
                 handle: string;
                 className: string;
@@ -611,13 +603,11 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
                     <div
                       key={h.handle}
                       onMouseDown={(e) => startResizeBox(e, box, h.handle)}
-                      className={`box-handle absolute -translate-x-1/2 -translate-y-1/2 bg-white border-[1.5px] border-[#f5c41a] rounded-[1.5px] z-50 hover:scale-125 transition-transform shadow-xs before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
+                      className={`annotation-selection-handle box-handle absolute -translate-x-1/2 -translate-y-1/2 bg-white border-[1.5px] border-[#f5c41a] rounded-[1.5px] z-50 hover:scale-125 transition-transform shadow-xs before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
                       style={{
                         ...h.style,
-                        left:h.style.left==='0%'?'-1.25px':h.style.left==='100%'?'calc(100% + 1.25px)':h.style.left,
-                        top:h.style.top==='0%'?'-1.25px':h.style.top==='100%'?'calc(100% + 1.25px)':h.style.top,
-                        width: `${handleSizePx}px`,
-                        height: `${handleSizePx}px`,
+                        left:h.style.left==='0%'?'-.5px':h.style.left==='100%'?'calc(100% + .5px)':h.style.left,
+                        top:h.style.top==='0%'?'-.5px':h.style.top==='100%'?'calc(100% + .5px)':h.style.top,
                       }}
                       title={h.title}
                     />

@@ -27,17 +27,17 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     if(this.classList.contains('pdf-viewport-container')) return {left:100,right:900,top:100,bottom:1000,width:800,height:900,x:100,y:100,toJSON(){}};
     return {left,top,right:left+width,bottom:top+height,width,height,x:left,y:top,toJSON(){}};
   };
-  const model:{note:HighlightAnnotation;select:(selected:boolean)=>void}={} as any;
+  const model:{note:HighlightAnnotation;select:(selected:boolean)=>void;selectPaper:()=>void}={} as any;
   function App(){
     const [note,setNote]=useState<HighlightAnnotation>({id:'h',pageNumber:1,createdAt:1,text:'Two lines',selectionGeometry:'line',selectionKind:'text',color:'yellow',note:'Hello\nSecond line',
-      rects:[{x:10,y:30,width:70,height:2},{x:10,y:40,width:30,height:2}]}),[selected,select]=useState(false);
-    Object.assign(model,{note,select});
+      rects:[{x:10,y:30,width:70,height:2},{x:10,y:40,width:30,height:2}]}),[selected,select]=useState(false),[selectedPaper,selectPaper]=useState(false);
+    Object.assign(model,{note,select,selectPaper:()=>selectPaper(true)});
     return React.createElement('div',{className:'pdf-viewport-container'},
       React.createElement('div',{'data-user-zoom':1,'data-scale':1},
         React.createElement('div',{'data-pdf-page-slot':true,style:{'--pdf-page-width':'800px'} as any},
           React.createElement('div',{'data-page-container':true},
             React.createElement('div',{id:'elevated-annotation-container-1'}),
-            React.createElement(HighlightOverlay,{pageNumber:1,highlights:[note],selectedIds:selected?['h']:[],onDeleteHighlight(){},
+            React.createElement(HighlightOverlay,{pageNumber:1,highlights:[note],selectedIds:selectedPaper?['paper']:selected?['h']:[],onDeleteHighlight(){},
               onUpdateHighlight:(_,updates)=>setNote(old=>({...old,...updates}))})))));
   }
   const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!);
@@ -127,6 +127,14 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     await act(async()=>new Promise(resolve=>setTimeout(resolve,120)));
     await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true})));await flush();
     assert.ok(doc.querySelector('.highlight-popup-toolbar')); // moving the same Highlight must only hide the toolbar, not dismiss it
+    const paper=doc.createElement('div');paper.className='sticky-note-paper';paper.dataset.annotationId='paper';
+    const paperControl=doc.createElement('button');paper.appendChild(paperControl);doc.body.appendChild(paper);
+    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
+    assert.equal(popup().style.visibility,'visible');
+    await act(async()=>{paperControl.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true}));model.selectPaper();});await flush();
+    assert.ok(doc.querySelector('.highlight-popup-toolbar'));
+    await act(async()=>paperControl.dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true})));await flush();
+    assert.equal(popup().style.visibility,'visible');assert.equal(icon().style.visibility,'visible');
     assert.equal(JSON.stringify(model.note.rects),rects);
   } finally {
     await act(async()=>root.unmount());dom.window.close();
