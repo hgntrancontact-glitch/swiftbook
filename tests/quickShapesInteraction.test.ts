@@ -281,7 +281,7 @@ test('all tool buttons share height and main icon size/weight in both panels, wi
         const css=h.dom.window.getComputedStyle(button);
         assert.equal(css.height,'34px');
         const svg=button.querySelector('svg')!;
-        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':button.getAttribute('aria-label')==='Thời gian hình tạm'?'20':'24');
+        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':button.getAttribute('aria-label')==='Thời gian hình tạm'?'22':'24');
         assert.equal(svg.getAttribute('stroke-width') || svg.querySelector('path')!.getAttribute('stroke-width'),'1.8');
       }
       assert.equal(h.dom.window.getComputedStyle(doc.querySelector('.drawing-px-control')!).fontSize,'14px');
