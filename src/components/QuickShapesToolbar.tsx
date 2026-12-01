@@ -1,5 +1,6 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {ArrowUpRight,Minus,Square,Shapes,Eraser,X,ChevronDown,Pencil,Highlighter,PencilRuler,Sparkles,Timer,Copy} from 'lucide-react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {ArrowUpRight,Minus,Square,Shapes,Eraser,X,ChevronDown,Pencil,Highlighter,PencilRuler,Sparkles,Copy,Trash2} from 'lucide-react';
+import {createPortal} from 'react-dom';
 import type {ActiveTool,QuickShapeTool} from '../types';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {isQuickShapeTool,isDrawingHighlighter} from '../utils/quickShapes';
@@ -46,6 +47,19 @@ export function QuickShapesPanel(props:Props) {
 function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<ReturnType<typeof useQuickShapes>>}) {
   const [popover,setPopover]=useState<'size'|'color'|'timer'|null>(null);
   const root=useRef<HTMLDivElement>(null);
+  const timerButton=useRef<HTMLButtonElement>(null),timerMenu=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(popover!=='timer')return;
+    const position=()=>{
+      const button=timerButton.current?.getBoundingClientRect(),menu=timerMenu.current;
+      if(!button || !menu)return;
+      const r=menu.getBoundingClientRect(),gap=6;
+      menu.style.left=`${Math.max(8,Math.min(window.innerWidth-r.width-8,button.left))}px`;
+      menu.style.top=`${Math.max(8,Math.min(window.innerHeight-r.height-8,button.bottom+gap+r.height<=window.innerHeight-8?button.bottom+gap:button.top-r.height-gap))}px`;
+    };
+    position();window.addEventListener('resize',position);window.addEventListener('scroll',position,true);
+    return()=>{window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);};
+  },[popover]);
   useEffect(()=>{
     if(isQuickShapeTool(activeTool) && activeTool!=='quick_eraser') {state.setGroup('quick');state.setOpen(true);state.setLastTool(activeTool);}
     else if(pens.some(p=>p.tool===activeTool)) {state.setGroup('draw');state.setOpen(true);state.setLastDrawTool(activeTool);state.setSelection(null);}
@@ -54,7 +68,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
   },[activeTool]);
   useEffect(()=>{setPopover(null);},[state.open,state.group]);
   useEffect(()=>{
-    const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setPopover(null);};
+    const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node) && !timerMenu.current?.contains(event.target as Node))setPopover(null);};
     document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
   },[]);
   if(!state.open)return null;
@@ -73,7 +87,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         data-active={activeTool===tool} title={label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}>
         <Icon size={24} strokeWidth={1.8}/>{smart && <Sparkles size={10} className="drawing-smart-sparkles"/>}
       </button>)}
-      {state.group==='quick' && <button type="button" className="drawing-tool-button" title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><Timer size={24} strokeWidth={1.8}/></button>}
+      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="14" cy="14" r="7.5"/><path d="M11 2h6m-3 0v4m6 0 1.5-1.5M14 10v4l2 1M2 9h3M1 13h3m-2 4h3"/></svg></button>}
       <span className="drawing-tools-divider"/>
       <div data-shared-drawing-controls className="drawing-shared-controls">
         <button type="button" className="drawing-tool-button drawing-control" data-active={activeTool==='eraser'} title="Xóa nét vẽ và hình" aria-label="Xóa nét vẽ và hình" onClick={()=>choose('eraser')}><Eraser size={24} strokeWidth={1.8}/></button>
@@ -86,13 +100,14 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         <button type="button" className="drawing-tool-button drawing-line-control" title="Đổi nét liền/đứt" aria-label="Đổi nét liền hoặc nét đứt" aria-pressed={state.settings.dashStyle==='dashed'} onClick={()=>{state.updateSettings({dashStyle:state.settings.dashStyle==='solid'?'dashed':'solid'});setPopover(null);}}>
           <svg width="28" height="24" aria-hidden="true"><path d="M1 12H27" fill="none" stroke="#000" strokeWidth="1.8" strokeDasharray={state.settings.dashStyle==='dashed'?'2.8 2.8':undefined}/></svg>
         </button>
+        {state.groupDelete && <button type="button" className="drawing-tool-button" style={{color:'#dc2626'}} title="Xóa nhóm" aria-label="Xóa nhóm" onClick={state.groupDelete}><Trash2 size={20} strokeWidth={1.8}/></button>}
         {state.groupCopy && <button type="button" className="drawing-tool-button" title="Sao chép nhóm" aria-label="Sao chép nhóm" onClick={state.groupCopy}><Copy size={20} strokeWidth={1.8}/></button>}
         <button type="button" className="drawing-tool-button drawing-close-control" title="Đóng thanh công cụ" aria-label="Đóng thanh công cụ" onClick={()=>{state.setOpen(false);state.setSelection(null);onActiveToolChange('select');}}><X size={24} strokeWidth={1.8}/></button>
       </div>
     </div>
-    {popover==='timer' && <div className="drawing-settings-popover drawing-timer-popover" data-quick-shape-ui role="menu">
+    {popover==='timer' && createPortal(<div ref={timerMenu} style={{position:'fixed',bottom:'auto',right:'auto',marginBottom:0,zIndex:100001}} className="drawing-settings-popover drawing-timer-popover" data-quick-shape-ui role="menu">
       {([0,3,5,7] as const).map(seconds=><button type="button" role="menuitemradio" aria-checked={state.temporaryDuration===seconds} key={seconds} onClick={()=>{state.setTemporaryDuration(seconds);setPopover(null);}}>{seconds===0?'0s tan biến':`${seconds} giây`}</button>)}
-    </div>}
+    </div>,document.body)}
     {popover==='size' && <div className="drawing-settings-popover drawing-size-popover" data-quick-shape-ui>
       <label className="drawing-size-heading">Độ dày nét
         <StrokeWidthInput aria-label="Độ dày nét (px)" value={size} onChange={changeSize}/>

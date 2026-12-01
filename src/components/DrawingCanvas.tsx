@@ -1,3 +1,4 @@
+import {annotationInkBounds} from '../utils/annotationBounds';
 import {useDrawingSettings} from '../contexts/QuickShapesContext';
 import {StrokeEndpointHandles} from './StrokeEndpointHandles';
 import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
@@ -260,6 +261,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     selectedIdsRef.current = selectedIds;
   }, [selectedIds]);
 
+  const [freshStrokeId,setFreshStrokeId]=useState<string|null>(null);
   const [selectedStrokeId, setSelectedStrokeId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -272,6 +274,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     }
   }, [selectedIds]);
 
+  useEffect(()=>{if(selectedStrokeId!==freshStrokeId)setFreshStrokeId(null);},[selectedStrokeId]);
   const isStrokeElevated = (strokeId: string) => {
     if (draggingStrokeId === strokeId || resizingStrokeId === strokeId) return true;
     if (selectedIds && selectedIds.includes(strokeId)) return true;
@@ -981,7 +984,8 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           shapeType === 'parallelogram' ||
           shapeType === 'trapezoid');
 
-      if (isGeom && typeof newStrokeId === 'string') {
+      if ((isGeom || selectedIds!==undefined) && typeof newStrokeId === 'string') {
+        setFreshStrokeId(isGeom?null:newStrokeId);
         setSelectedStrokeId(newStrokeId);
         onSelect?.(newStrokeId,false);
         setIsHoveringShape(true);
@@ -1093,7 +1097,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         className="absolute inset-0 w-full h-full pointer-events-none z-20 overflow-hidden select-none"
       >
         {pageStrokes.map((stroke) => {
-          if (isStrokeElevated(stroke.id)) return null; // Rendered in elevated portal or active drag preview
+          if (targetElevatedContainer && isStrokeElevated(stroke.id)) return null; // Rendered in elevated portal or active drag preview
           const isGeom = isGeometricalShape(stroke);
           const isPolygon = stroke.isSmartShape || (stroke.points && stroke.points.length <= 6);
           const d = getSvgPathData(stroke.points, isPolygon);
@@ -1283,7 +1287,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         }}
       />
 
-      {selectedStroke && !isPainting && !isEraserMode &&
+      {selectedStroke && selectedStroke.id!==freshStrokeId && !isPainting && !isEraserMode &&
         (!selectedIds || selectedIds.length<=1) &&
         <StrokeEndpointHandles stroke={selectedStroke} onUpdate={onUpdateStroke}/>}
 
@@ -1345,10 +1349,11 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           const isTriangle = activeMovingStroke.shapeType === 'triangle';
 
           // Convert percentage coordinates relative to origin page into fixed screen pixel coordinates
-          const screenMinX = pageRect.left + (minX / 100) * pageRect.width;
-          const screenMinY = pageRect.top + (minY / 100) * pageRect.height;
-          const screenW = (w / 100) * pageRect.width;
-          const screenH = (h / 100) * pageRect.height;
+          const ink=annotationInkBounds(Array.from(document.querySelectorAll(`[data-annotation-id="${CSS.escape(activeMovingStroke.id)}"]`)));
+          const screenMinX = ink?ink.left-1.25:pageRect.left + (minX / 100) * pageRect.width;
+          const screenMinY = ink?ink.top-1.25:pageRect.top + (minY / 100) * pageRect.height;
+          const screenW = ink?ink.width+2.5:(w / 100) * pageRect.width;
+          const screenH = ink?ink.height+2.5:(h / 100) * pageRect.height;
 
           // 4 Corner Handles (NW, NE, SE, SW) for all shapes
           const cornerHandles: Array<{
@@ -1358,10 +1363,10 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
             cursor: string;
             title: string;
           }> = [
-            { id: 'nw', screenX: pageRect.left + (minX / 100) * pageRect.width, screenY: pageRect.top + (minY / 100) * pageRect.height, cursor: 'nwse-resize', title: 'Kéo co giãn góc trên trái' },
-            { id: 'ne', screenX: pageRect.left + (maxX / 100) * pageRect.width, screenY: pageRect.top + (minY / 100) * pageRect.height, cursor: 'nesw-resize', title: 'Kéo co giãn góc trên phải' },
-            { id: 'se', screenX: pageRect.left + (maxX / 100) * pageRect.width, screenY: pageRect.top + (maxY / 100) * pageRect.height, cursor: 'nwse-resize', title: 'Kéo co giãn góc dưới phải' },
-            { id: 'sw', screenX: pageRect.left + (minX / 100) * pageRect.width, screenY: pageRect.top + (maxY / 100) * pageRect.height, cursor: 'nesw-resize', title: 'Kéo co giãn góc dưới trái' },
+            { id: 'nw', screenX: screenMinX, screenY: screenMinY, cursor: 'nwse-resize', title: 'Kéo co giãn góc trên trái' },
+            { id: 'ne', screenX: screenMinX+screenW, screenY: screenMinY, cursor: 'nesw-resize', title: 'Kéo co giãn góc trên phải' },
+            { id: 'se', screenX: screenMinX+screenW, screenY: screenMinY+screenH, cursor: 'nwse-resize', title: 'Kéo co giãn góc dưới phải' },
+            { id: 'sw', screenX: screenMinX, screenY: screenMinY+screenH, cursor: 'nesw-resize', title: 'Kéo co giãn góc dưới trái' },
           ];
 
           // 4 Edge Midpoint Handles (N, S, W, E) for Rectangle/Square & Circle/Oval (hidden for Triangle)
@@ -1374,10 +1379,10 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           }> = isTriangle
             ? []
             : [
-                { id: 'n', screenX: pageRect.left + (midX / 100) * pageRect.width, screenY: pageRect.top + (minY / 100) * pageRect.height, cursor: 'ns-resize', title: 'Kéo co giãn chiều cao phía trên' },
-                { id: 's', screenX: pageRect.left + (midX / 100) * pageRect.width, screenY: pageRect.top + (maxY / 100) * pageRect.height, cursor: 'ns-resize', title: 'Kéo co giãn chiều cao phía dưới' },
-                { id: 'w', screenX: pageRect.left + (minX / 100) * pageRect.width, screenY: pageRect.top + (midY / 100) * pageRect.height, cursor: 'ew-resize', title: 'Kéo co giãn chiều rộng bên trái' },
-                { id: 'e', screenX: pageRect.left + (maxX / 100) * pageRect.width, screenY: pageRect.top + (midY / 100) * pageRect.height, cursor: 'ew-resize', title: 'Kéo co giãn chiều rộng bên phải' },
+                { id: 'n', screenX: screenMinX+screenW/2, screenY: screenMinY, cursor: 'ns-resize', title: 'Kéo co giãn chiều cao phía trên' },
+                { id: 's', screenX: screenMinX+screenW/2, screenY: screenMinY+screenH, cursor: 'ns-resize', title: 'Kéo co giãn chiều cao phía dưới' },
+                { id: 'w', screenX: screenMinX, screenY: screenMinY+screenH/2, cursor: 'ew-resize', title: 'Kéo co giãn chiều rộng bên trái' },
+                { id: 'e', screenX: screenMinX+screenW, screenY: screenMinY+screenH/2, cursor: 'ew-resize', title: 'Kéo co giãn chiều rộng bên phải' },
               ];
 
           return createPortal(

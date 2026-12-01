@@ -64,7 +64,7 @@ async function harness(initial:ActiveTool='quick_arrow',scale=1,zoom=1,managed=f
   return {model,svg,pointer,click,dom,commits:()=>commits,async dispose(){await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}}};
 }
 
-test('pointer creation holds the start, shows a live preview, commits on release, bends via the yellow middle handle and moves as one shape',async()=>{
+test('pointer creation holds the start, shows a live preview, commits on release, edits endpoints and moves as one shape',async()=>{
   const h=await harness();try {
     await h.pointer(h.svg(),'pointerdown',100,200);
     assert.equal(h.model.cleared,1);
@@ -74,12 +74,14 @@ test('pointer creation holds the start, shows a live preview, commits on release
     await h.pointer(h.svg(),'pointerup',400,350);
     assert.equal(h.model.shapes.length,1);
     const original=h.model.shapes[0];assert.deepEqual(original.points[0],{x:10,y:25});assert.deepEqual(original.points[2],{x:40,y:43.75});
-    const handles=h.svg().querySelectorAll('circle');assert.equal(handles.length,3);assert.equal(handles[1].getAttribute('stroke'),'#f5c41a');assert.equal(handles[1].getAttribute('r'),'4');
-    await h.pointer(handles[1],'pointerdown',250,275);await h.pointer(h.svg(),'pointermove',250,100);await h.pointer(h.svg(),'pointerup',250,100);
-    assert.deepEqual(h.model.shapes[0].points[1],{x:25,y:12.5});assert.deepEqual(h.model.shapes[0].points[0],original.points[0]);
+    assert.equal(h.svg().querySelectorAll('circle').length,0);
+    await h.pointer(h.svg().querySelector('path[stroke="transparent"]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',100,200);
+    const handles=h.svg().querySelectorAll('circle');assert.equal(handles.length,2);assert.equal(handles[1].getAttribute('stroke'),'#f5c41a');assert.equal(handles[1].getAttribute('r'),'4');
+    await h.pointer(handles[0],'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',100,100);await h.pointer(h.svg(),'pointerup',100,100);
+    assert.deepEqual(h.model.shapes[0].points[1],{x:25,y:28.125});assert.deepEqual(h.model.shapes[0].points[2],original.points[2]);
     const path=h.svg().querySelector('path[stroke="transparent"]')!;
     await h.pointer(path,'pointerdown',250,100);await h.pointer(h.svg(),'pointermove',300,140);await h.pointer(h.svg(),'pointerup',300,140);
-    assert.deepEqual(h.model.shapes[0].points[0],{x:15,y:30});
+    assert.deepEqual(h.model.shapes[0].points[0],{x:15,y:17.5});
   } finally {await h.dispose();}
 });
 
@@ -168,18 +170,18 @@ test('undo/restoring persisted drawings is not overwritten by remembered toolbar
   } finally {await h.dispose();}
 });
 
-test('persistent handles appear after drawing; temporary handles require selection, and endpoint edits retain the bend',async()=>{
+test('all open-line handles require reselection, and endpoint edits retain the bend',async()=>{
   for(const tool of ['quick_arrow','quick_line','quick_arrow_temporary','quick_line_temporary'] as const) {
     const h=await harness(tool);try {
       const get=()=>h.model.shapes[0] || h.model.state.temporary[0];
       await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',400,300);
       assert.equal(h.svg().querySelectorAll('circle').length,0);
       await h.pointer(h.svg(),'pointerup',400,300);
-      assert.equal(h.svg().querySelectorAll('circle').length,tool.endsWith('_temporary')?0:3);
-      if(tool.endsWith('_temporary')) {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);}
-      assert.equal(h.svg().querySelectorAll('circle').length,3);
+      assert.equal(h.svg().querySelectorAll('circle').length,0);
+      {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);}
+      assert.equal(h.svg().querySelectorAll('circle').length,2);
       let circles=h.svg().querySelectorAll('circle');
-      await h.pointer(circles[1],'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,100);
+      assert.equal(h.svg().querySelector('[data-quick-handle-hit="1"]'),null);
       const before=get().points.map(p=>({...p}));
       circles=h.svg().querySelectorAll('circle');
       const preview=h.svg().querySelector('[data-quick-shape-hit] > g')!.innerHTML;
@@ -189,14 +191,14 @@ test('persistent handles appear after drawing; temporary handles require selecti
       assert.deepEqual(get().points,[{x:before[0].x+5,y:before[0].y+5},{x:before[1].x+2.5,y:before[1].y+2.5},before[2]]);
       const moved=get().points.map(p=>({...p}));
       circles=h.svg().querySelectorAll('circle');const end=moved[2];
-      await h.pointer(circles[2],'pointerdown',end.x*10,end.y*8);
+      await h.pointer(circles[1],'pointerdown',end.x*10,end.y*8);
       await h.pointer(h.svg(),'pointerup',end.x*10-20,end.y*8+16);
       assert.deepEqual(get().points,[moved[0],{x:moved[1].x-1,y:moved[1].y+1},{x:moved[2].x-2,y:moved[2].y+2}]);
       await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
       assert.equal(h.svg().querySelectorAll('circle').length,0);
       const hit=h.svg().querySelector('path[stroke="transparent"]')!;
       await h.pointer(hit,'pointerdown',200,200);await h.pointer(h.svg(),'pointerup',200,200);
-      assert.equal(h.svg().querySelectorAll('circle').length,3);
+      assert.equal(h.svg().querySelectorAll('circle').length,2);
     } finally {await h.dispose();}
   }
 });
@@ -206,7 +208,7 @@ test('one Noto Sans control strip shares colour, dash and eraser while Highlight
     await h.click('Mũi tên, Line và khung');
     const doc=h.dom.window.document;
     assert.equal(doc.querySelectorAll('[data-shared-drawing-controls]').length,1);
-    assert.equal(doc.querySelectorAll('.lucide-timer').length,1);
+    assert.equal(doc.querySelectorAll('[aria-label="Thời gian hình tạm"] svg').length,1);
     assert.equal((doc.querySelector('[aria-label="Mũi tên"]') as HTMLElement).style.color,'rgb(0, 0, 0)');
     assert.equal(doc.querySelectorAll('.drawing-temporary-icon').length,3);
     for(const icon of doc.querySelectorAll('.drawing-temporary-icon')) {
@@ -357,13 +359,13 @@ test('manual widths above 16 reach the actual stroke; slider stays at 16 and inv
   } finally {await h.dispose();}
 });
 
-test('nearby handle targets edit the closest endpoint/midpoint without enlarging the visible dots or jumping to the click',async()=>{
+test('nearby handle targets edit the closest endpoint without enlarging the visible dots or jumping to the click',async()=>{
   for(const tool of ['quick_arrow','quick_line','quick_arrow_temporary','quick_line_temporary'] as const) {
     const h=await harness(tool);try {
       const get=()=>h.model.shapes[0] || h.model.state.temporary[0];
       await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',500,200);
-      if(tool.endsWith('_temporary')) {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,200);await h.pointer(h.svg(),'pointerup',250,200);}
-      for(const index of [0,1,2]) {
+      {const hit=h.svg().querySelector('path[stroke="transparent"]')!;await h.pointer(hit,'pointerdown',250,200);await h.pointer(h.svg(),'pointerup',250,200);}
+      for(const index of [0,2]) {
         const before=get().points.map(p=>({...p}));
         const dot=before[index],x=dot.x*10+8,y=dot.y*8+8;
         const target=h.svg().querySelector(`[data-quick-handle-hit="${index}"]`)!;
@@ -411,6 +413,7 @@ test('open pen and Highlight strokes expose endpoints on reselection and each ha
       const handles=()=>h.dom.window.document.querySelectorAll('[data-stroke-endpoint]');
       assert.equal(handles().length,0,tool);
       await act(async()=>h.model.setTool('select'));
+      await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
       const hit=h.dom.window.document.querySelector(`[data-annotation-id="${h.model.shapes[0].id}"] path[stroke="transparent"]`)!;
       await h.pointer(hit,'pointerdown',250,225);await h.pointer(h.svg(),'pointerup',250,225);
       assert.equal(handles().length,2,tool);
@@ -456,6 +459,7 @@ test('Selection mode delegates quick-shape handles to their endpoint editor rath
       await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',400,300);
       const id=h.model.shapes[0].id;
       await act(async()=>h.model.setTool('select'));
+      await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
       const hit=h.svg().querySelector('path[stroke="transparent"]')!;
       await h.pointer(hit,'pointerdown',250,250);await h.pointer(h.svg(),'pointerup',250,250);
       const before=h.model.shapes[0].points.map(p=>({...p}));

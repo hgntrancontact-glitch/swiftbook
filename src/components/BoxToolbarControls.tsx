@@ -32,7 +32,7 @@ export function BoxToolbarControls({boxes,onChange,onDelete,onCopy}:{
       onChange={borderWidth=>onChange(()=>({borderWidth}))}/><span>px</span></label>
     <button type="button" className="box-toolbar-button" aria-label="Đổi nét viền khung liền hoặc đứt" aria-pressed={dashed}
       title={dashed?'Chuyển sang nét liền':'Chuyển sang nét đứt'} onClick={()=>onChange(()=>({borderStyle:dashed?'solid':'dashed'}))}>
-      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" fill="none" stroke="#171717" strokeWidth="1.8" strokeDasharray={dashed?undefined:'4 2'}/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" fill="none" stroke="#171717" strokeWidth="1.8" strokeDasharray={dashed?undefined:'3 3'}/></svg>
     </button>
     <button type="button" className="box-toolbar-button" aria-label={fillAction} aria-pressed={filled}
       title={fillAction} onClick={()=>onChange(item=>({fillColor:filled?'transparent':boxLightFill(item.color || COLORS[0])}))}>
@@ -41,7 +41,7 @@ export function BoxToolbarControls({boxes,onChange,onDelete,onCopy}:{
       </svg>
     </button>
     <span className="box-toolbar-divider"/>
-    {onCopy && <button type="button" className="box-toolbar-button" title="Sao chép nhóm" aria-label="Sao chép nhóm" onClick={onCopy}><Copy size={18}/></button>}
     <button type="button" className="box-toolbar-button box-toolbar-delete" title="Xóa khung" aria-label="Xóa khung" onClick={onDelete}><Trash2 size={21} strokeWidth={1.8}/></button>
+    {onCopy && <button type="button" className="box-toolbar-button" title="Sao chép nhóm" aria-label="Sao chép nhóm" onClick={onCopy}><Copy size={18}/></button>}
   </>;
 }

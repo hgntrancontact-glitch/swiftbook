@@ -609,6 +609,17 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
       >
         {allGroupLocked ? (
           <div className="flex items-center gap-1 whitespace-nowrap">
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                selectedTexts.forEach((t) => onDeleteText(t.id));
+                setActivePopup(null);
+              }}
+              className="flex items-center gap-1.5 px-3 h-8 rounded-md hover:bg-red-50 text-red-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Trash2 size={14} className="shrink-0" />
+              <span className="font-medium text-[13px] whitespace-nowrap">Xóa</span>
+            </button>
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onCopy}
               className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-neutral-100 text-neutral-700 transition-colors cursor-pointer"
               aria-label="Sao chép nhóm" title="Sao chép nhóm">
@@ -627,17 +638,7 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
               <span className="font-medium text-[13px] whitespace-nowrap">Mở khóa</span>
             </button>
             <div className="w-px h-4 bg-neutral-200 mx-0.5 shrink-0" />
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                selectedTexts.forEach((t) => onDeleteText(t.id));
-                setActivePopup(null);
-              }}
-              className="flex items-center gap-1.5 px-3 h-8 rounded-md hover:bg-red-50 text-red-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Trash2 size={14} className="shrink-0" />
-              <span className="font-medium text-[13px] whitespace-nowrap">Xóa</span>
-            </button>
+
           </div>
         ) : (
           <>
@@ -1188,6 +1189,18 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
 
             <div className="w-px h-5 bg-neutral-200 mx-0.5" />
 
+            {/* Delete button */}
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                selectedTexts.forEach((t) => onDeleteText(t.id));
+                setActivePopup(null);
+              }}
+              className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
+              title="Xóa tất cả khối đã chọn"
+            >
+              <Trash2 size={15} />
+            </button>
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onCopy}
               className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-neutral-100 text-neutral-700 transition-colors cursor-pointer"
               aria-label="Sao chép nhóm" title="Sao chép nhóm">
@@ -1206,18 +1219,7 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
               <Lock size={15} />
             </button>
 
-            {/* Delete button */}
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                selectedTexts.forEach((t) => onDeleteText(t.id));
-                setActivePopup(null);
-              }}
-              className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
-              title="Xóa tất cả khối đã chọn"
-            >
-              <Trash2 size={15} />
-            </button>
+
           </>
         )}
       </div>

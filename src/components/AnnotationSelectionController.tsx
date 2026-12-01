@@ -1,7 +1,8 @@
 import React,{useEffect,useLayoutEffect,useRef,useCallback} from 'react';
 import {createPortal} from 'react-dom';
-import {Copy} from 'lucide-react';
+import {Copy,Trash2} from 'lucide-react';
 import type {ActiveTool,HistorySnapshot,WorkspaceDoc,DrawingStroke} from '../types';
+import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {annotationEntries,annotationSnapshot,editAnnotations,transformAnnotations,type PageBounds,type SelectionBounds,type GroupTransform} from '../utils/annotationSelection';
 import {AnnotationToolbar} from './AnnotationToolbar';
@@ -52,6 +53,11 @@ export function AnnotationSelectionController(props:Props) {
     }
     const clones=Object.fromEntries(ids.map(id=>[id,`annotation_${crypto.randomUUID()}`]));
     apply(active.id,transformAnnotations(base,ids,pages,{dx:12,dy:12,scale:1,originX:0,originY:0},clones),Object.values(clones),base,clones);
+  },[]);
+  const remove=useCallback(()=>{
+    const doc=latest.current.docs.find(d=>d.id===latest.current.activeId);if(!doc)return;
+    const base=snapshot(doc);apply(doc.id,editAnnotations(base,doc.selectedIds,()=>null),[],base);
+    latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
   },[]);
   const refresh=()=>{
     const {docs,activeId}=latest.current,doc=docs.find(d=>d.id===activeId);
@@ -203,6 +209,9 @@ export function AnnotationSelectionController(props:Props) {
         }
         return;
       }
+      if(event.shiftKey && (doc.highlights.some(h=>h.id===id) || doc.textNotes.some(n=>n.id===id && n.isMinimized))) {
+        event.preventDefault();event.stopImmediatePropagation();blockedClick.current=true;return;
+      }
       if(editable(target) && target?.closest('input,textarea,[contenteditable="true"]')?.contains(document.activeElement) && !event.altKey && !event.shiftKey)return;
       if(!editable(target) || event.shiftKey || event.altKey)(document.activeElement as HTMLElement)?.blur?.();
       if(event.shiftKey) {
@@ -235,7 +244,8 @@ export function AnnotationSelectionController(props:Props) {
       if(region && region.pointer===event.pointerId && Math.hypot(event.clientX-region.x,event.clientY-region.y)>4) {
         const doc=latest.current.docs.find(d=>d.id===region.docId);
         const bounds={left:Math.min(region.x,event.clientX),right:Math.max(region.x,event.clientX),top:Math.min(region.y,event.clientY),bottom:Math.max(region.y,event.clientY)};
-        const ids=doc?annotationEntries(snapshot(doc)).filter(({item})=>{
+        const ids=doc?annotationEntries(snapshot(doc)).filter(({item,kind})=>{
+          if(kind==='highlights' || (kind==='textNotes' && 'isMinimized' in item && item.isMinimized))return false;
           return annotationIntersectsRegion(elements(item.id),bounds);
         }).map(({item})=>item.id):[];
         if(ids.length || region.matched) {
@@ -322,7 +332,8 @@ export function AnnotationSelectionController(props:Props) {
     const families=new Set(entries.map(({kind,item})=>kind==='drawings'?((item as DrawingStroke).quickShape?'quick':(item as DrawingStroke).isHighlighter?'highlighter':'pen'):kind));
     const drawingGroup=entries.length>1 && entries.every(({kind})=>kind==='drawings') && families.size===1;
     ctx.setGroupCopy(()=>drawingGroup?copy:null);
-  },[active?.selectedIds,active?.drawings,ctx.temporary,ctx.previewShapes,copy]);
+    ctx.setGroupDelete(()=>drawingGroup?remove:null);
+  },[active?.selectedIds,active?.drawings,ctx.temporary,ctx.previewShapes,copy,remove]);
   // The reopened drawing panel edits its selected objects, not the next tool alone.
   const revisions=useRef([ctx.revision,ctx.highlightRevision]);
   useEffect(()=>{
@@ -341,15 +352,16 @@ export function AnnotationSelectionController(props:Props) {
   const pureText=kinds.size===1 && kinds.has('freeTexts');
   const boxes=kinds.size===1 && kinds.has('boxes')?active.boxes.filter(box=>ids.includes(box.id)):[];
   const showCopy=ids.length>1 && !pureText && boxes.length<2 && !ctx.groupCopy;
-  const singleNative=ids.length===1 && (kinds.has('boxes') || kinds.has('freeTexts'));
+  const singleNative=ids.length===1 && (kinds.has('freeTexts') || (kinds.has('drawings') && selected.some(({item})=>(item as DrawingStroke).quickShape==='line' || (item as DrawingStroke).quickShape==='arrow' || hasStrokeEndpoints(item as DrawingStroke))));
   return createPortal(<div className="annotation-group-ui noto-ui" data-quick-shape-ui>
     {!singleNative && <div ref={groupFrame} data-annotation-group-frame style={{position:'fixed',zIndex:89000,visibility:'hidden',border:'1.5px solid #f5c41a',pointerEvents:'none'}}>
       {ids.length>1 && [0,1,2,3].map(side=><div key={side} aria-label="Di chuyển nhóm" style={{position:'absolute',pointerEvents:'auto',cursor:'move',...(side%2===0?{left:0,right:0,height:8,...(side===0?{top:-4}:{bottom:-4})}:{top:0,bottom:0,width:8,...(side===1?{right:-4}:{left:-4})})}}
         onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids);}}/>)}
-      {ids.length>1 && [0,1,2,3].map(corner=><button key={corner} aria-label={`Đổi kích thước nhóm góc ${corner+1}`} style={{position:'absolute',width:8,height:8,background:'#fff',border:'1.5px solid #f5c41a',pointerEvents:'auto',left:corner===0 || corner===3?-5:undefined,right:corner===1 || corner===2?-5:undefined,top:corner<2?-5:undefined,bottom:corner>=2?-5:undefined,cursor:corner%2?'nesw-resize':'nwse-resize'}}
+      {ids.length>1 && [0,1,2,3].map(corner=><button key={corner} aria-label={`Đổi kích thước nhóm góc ${corner+1}`} style={{position:'absolute',width:8,height:8,background:'#fff',border:'1.5px solid #f5c41a',pointerEvents:'auto',left:corner===0 || corner===3?-.75:undefined,right:corner===1 || corner===2?-.75:undefined,top:corner<2?-.75:undefined,bottom:corner>=2?-.75:undefined,transform:`translate(${corner===0 || corner===3?'-50%':'50%'},${corner<2?'-50%':'50%'})`,cursor:corner%2?'nesw-resize':'nwse-resize'}}
         onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids,corner);}}/>) }
     </div>}
     {showCopy && <div ref={copyToolbar} className="annotation-group-toolbar" style={{position:'fixed',zIndex:90000,visibility:'hidden'}}>
+      <button aria-label="Xóa nhóm" title="Xóa nhóm" style={{color:'#dc2626'}} onClick={remove}><Trash2 size={16}/></button>
       <button aria-label="Sao chép nhóm" title="Sao chép nhóm" onClick={copy}><Copy size={16}/></button>
     </div>}
     {boxes.length>1 && <AnnotationToolbar anchorId={`box-${boxes[0].id}`} anchorIds={boxes.map(box=>`box-${box.id}`)}

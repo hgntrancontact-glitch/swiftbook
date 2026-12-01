@@ -17,6 +17,7 @@ function useQuickState() {
   const [lastDrawTool,setLastDrawTool]=useState<ActiveTool>('pen');
   const [lastTool,setLastTool]=useState<QuickShapeTool>('quick_arrow');
   const [selection,setSelection]=useState<Selection>(null);
+  const [groupDelete,setGroupDelete]=useState<(()=>void)|null>(null);
   const [groupCopy,setGroupCopy]=useState<(()=>void)|null>(null);
   const [temporary,setTemporary]=useState<TemporaryShape[]>([]);
   const [previewShapes,setPreviewShapes]=useState<(DrawingStroke & {fileId:string})[]>([]);
@@ -37,7 +38,7 @@ function useQuickState() {
     setSettings(old=>({...old,color:shape.color,...(!shape.isHighlighter?{size:shape.size}:{}),dashStyle:shape.dashStyle || 'solid'}));
   },[]);
   const reset=useCallback(()=>{
-    setSettings({...DEFAULT_QUICK_SHAPE_SETTINGS});setHighlightSize(10);setTemporaryDuration(3);setOpen(false);setGroup('quick');setLastDrawTool('pen');setLastTool('quick_arrow');setSelection(null);setGroupCopy(null);setPreviewShapes([]);store.current?.clear();
+    setSettings({...DEFAULT_QUICK_SHAPE_SETTINGS});setHighlightSize(10);setTemporaryDuration(3);setOpen(false);setGroup('quick');setLastDrawTool('pen');setLastTool('quick_arrow');setSelection(null);setGroupCopy(null);setGroupDelete(null);setPreviewShapes([]);store.current?.clear();
   },[]);
   useEffect(()=>{
     const outside=(event:PointerEvent)=>{
@@ -46,7 +47,7 @@ function useQuickState() {
     };
     window.addEventListener('pointerdown',outside);return()=>window.removeEventListener('pointerdown',outside);
   },[]);
-  return {groupCopy,setGroupCopy,temporaryDuration,setTemporaryDuration,group,setGroup,lastDrawTool,setLastDrawTool,settings,highlightSize,highlightRevision,updateHighlightSize,revision,updateSettings,open,setOpen,lastTool,setLastTool,selection,setSelection,select,temporary,previewShapes,setPreviewShapes,store:store.current,reset};
+  return {groupDelete,setGroupDelete,groupCopy,setGroupCopy,temporaryDuration,setTemporaryDuration,group,setGroup,lastDrawTool,setLastDrawTool,settings,highlightSize,highlightRevision,updateHighlightSize,revision,updateSettings,open,setOpen,lastTool,setLastTool,selection,setSelection,select,temporary,previewShapes,setPreviewShapes,store:store.current,reset};
 }
 export function QuickShapesProvider({children}:{children:React.ReactNode}) {
   const state=useQuickState();

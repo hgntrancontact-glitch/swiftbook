@@ -3446,7 +3446,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined, fontSize: 16 }, true);
                       }}
-                      className="ft-resize-handle absolute -top-[6.5px] -left-[3.5px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nwse-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute -top-[4px] -left-[4px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nwse-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Co giãn tỷ lệ (NW) / Double-click để Reset"
                     />
                     <div
@@ -3458,7 +3458,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined, fontSize: 16 }, true);
                       }}
-                      className="ft-resize-handle absolute -top-[6.5px] -right-[3.5px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nesw-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute -top-[4px] -right-[4px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nesw-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Co giãn tỷ lệ (NE) / Double-click để Reset"
                     />
                     <div
@@ -3470,7 +3470,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined, fontSize: 16 }, true);
                       }}
-                      className="ft-resize-handle absolute -bottom-[3.5px] -left-[3.5px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nesw-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute -bottom-[4px] -left-[4px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nesw-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Co giãn tỷ lệ (SW) / Double-click để Reset"
                     />
                     <div
@@ -3482,7 +3482,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined, fontSize: 16 }, true);
                       }}
-                      className="ft-resize-handle absolute -bottom-[3.5px] -right-[3.5px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nwse-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute -bottom-[4px] -right-[4px] w-[7px] h-[7px] bg-white border border-[#f5c41a] rounded-[1px] pointer-events-auto cursor-nwse-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Co giãn tỷ lệ (SE) / Double-click để Reset"
                     />
 
@@ -3493,7 +3493,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined }, true);
                       }}
-                      className="ft-resize-handle absolute top-1/2 -left-[3px] -translate-y-1/2 w-[6px] h-[6px] bg-[#f5c41a] border border-white rounded-full pointer-events-auto cursor-ew-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute top-1/2 -left-[3.5px] -translate-y-1/2 w-[6px] h-[6px] bg-[#f5c41a] border border-white rounded-full pointer-events-auto cursor-ew-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Kéo giãn chiều rộng (TRÁI) / Double-click để Reset"
                     />
 
@@ -3504,7 +3504,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
                         e.stopPropagation();
                         onUpdateText(item.id, { width: undefined }, true);
                       }}
-                      className="ft-resize-handle absolute top-1/2 -right-[3px] -translate-y-1/2 w-[6px] h-[6px] bg-[#f5c41a] border border-white rounded-full pointer-events-auto cursor-ew-resize z-35 shadow-2xs hover:scale-125 transition-transform"
+                      className="ft-resize-handle absolute top-1/2 -right-[3.5px] -translate-y-1/2 w-[6px] h-[6px] bg-[#f5c41a] border border-white rounded-full pointer-events-auto cursor-ew-resize z-35 shadow-2xs hover:scale-125 transition-transform"
                       title="Kéo giãn chiều rộng (PHẢI) / Double-click để Reset"
                     />
                   </>

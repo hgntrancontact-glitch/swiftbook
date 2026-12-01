@@ -205,7 +205,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               e.stopPropagation();
               focusHighlight(hl.id);
               if (e.button === 0 && onSelect) {
-                onSelect(hl.id, e.shiftKey);
+                if(!e.shiftKey)onSelect(hl.id, false);
               }
             }}
             onDoubleClick={(e) => {

@@ -4,7 +4,7 @@ import { routeAnnotationWheel } from '../utils/annotationWheel';
 import { HIGHLIGHT_NOTE_SIZE, HIGHLIGHT_NOTE_ICON_SIZE, HIGHLIGHT_NOTE_GLYPH_SIZE, noteUiZoom, getAnnotationZoom } from '../utils/annotationUi';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, ChevronDown } from 'lucide-react';
 
 interface Props {
   anchorId: string;
@@ -28,17 +28,17 @@ const ICON_SIZE = HIGHLIGHT_NOTE_ICON_SIZE;
 const ICON_GLYPH_SIZE = HIGHLIGHT_NOTE_GLYPH_SIZE;
 const POPUP_WIDTH = 236;
 const POPUP_GAP = 6;
-const ARROW_WIDTH = 12;
+
 
 // Page-local overlays scroll natively; dimensions follow document zoom.
 export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScale=1, onSideChange, scopeId, owner, highlightId, mode, showPopup, onEnter, onLeave, onEdit, children }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLButtonElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
-  const arrowRef = useRef<HTMLButtonElement>(null);
+  const [hovered,setHovered]=useState(false);
   const sideRef=useRef({side,onSideChange});
   sideRef.current={side,onSideChange};
-  const [chosenSide,setChosenSide]=useState(side || 'above');
+
   const popupRef = useRef<HTMLDivElement>(null);
   const popupHeightRef = useRef<number | null>(null);
   const positionRef = useRef<(() => void) | null>(null);
@@ -81,7 +81,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       icon.style.boxShadow=`0 ${sized(2*factor)} ${sized(4*factor)} rgba(0,0,0,.16)`;
       const badge=badgeRef.current;
       if(badge) {
-        badge.style.width=sized(iconSize+ARROW_WIDTH*factor);badge.style.height=sized(iconSize);
+        badge.style.width=sized(iconSize);badge.style.height=sized(iconSize);
         badge.style.gap='0px';
       }
       const glyph=icon.querySelector('svg');
@@ -102,7 +102,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         (slot.width<=0 || slot.height<=0 || lastRect.bottom<iconTop || firstRect.top>iconBottom)) {
         icon.style.visibility='hidden';
         if(badge) badge.style.visibility='hidden';
-        if(arrowRef.current) arrowRef.current.style.visibility='hidden';
+
         popup.style.visibility='hidden';
         if(bridgeRef.current) bridgeRef.current.style.visibility='hidden';
         return;
@@ -136,27 +136,20 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         placementRef.current={direction,offsetX:(initialX-requested)/(factor*live)};
         if(!sideRef.current.side) sideRef.current.onSideChange(direction);
       }
-      if(directionRef.current!==direction) setChosenSide(direction);
+
       directionRef.current=direction;
       const end=direction==='above'?anchor:bottomAnchor!;
-      const geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
+      let geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
         width:parseFloat(end.style.width)||0,height:parseFloat(end.style.height)||0,rise:Number(end.dataset.highlightRise || 0)},
         factor,direction==='above',height,cardWidth,placementRef.current?.offsetX || 0);
+      // Keep the icon on the same ink endpoint; only the card shifts at view edges.
+      const popupX=slot.left+slot.width*geometry.popup.x/100+geometry.popup.dx*live;
+      const fittedX=Math.max(iconLeft,Math.min(Math.max(iconLeft,iconRight-cardWidth*live),popupX));
+      if(fittedX!==popupX)geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
+        width:parseFloat(end.style.width)||0,height:parseFloat(end.style.height)||0,rise:Number(end.dataset.highlightRise || 0)},
+        factor,direction==='above',height,cardWidth,(placementRef.current?.offsetX || 0)+(fittedX-popupX)/(factor*live));
       if(badge) {Object.assign(badge.style,aligned(geometry.icon));badge.style.visibility='visible';}
       icon.style.visibility='visible';icon.dataset.popupDirection=direction;
-      const arrow=arrowRef.current;
-      if(arrow) {
-        arrow.style.width=sized(ARROW_WIDTH*factor);arrow.style.height=sized(iconSize);
-        // Both paths have their visible ink centred in the SVG viewBox.
-        arrow.style.alignItems='center';
-        arrow.style.paddingTop=arrow.style.paddingBottom=sized(2*factor);
-        const shape=arrow.querySelector('svg');
-        if(shape) {
-          shape.style.width=sized(iconSize/3);
-          shape.style.height=sized(iconSize*2/3);
-        }
-        arrow.style.visibility='visible';
-      }
       Object.assign(popup.style,aligned(geometry.popup));
       popup.style.visibility=showPopup?'visible':'hidden';popup.dataset.popupDirection=direction;
       const bridge=bridgeRef.current;
@@ -221,39 +214,20 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   return portalTarget ? createPortal(
     <div ref={rootRef} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} className="absolute inset-0 pointer-events-none z-[90000]" onMouseLeave={event => {
       if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return;
-      onLeave();
+      setHovered(false);onLeave();
     }}>
       <div ref={badgeRef} data-highlight-note-badge={highlightId}
         className="absolute flex items-center pointer-events-auto z-[90000]"
-        style={{visibility:'hidden',width:ICON_SIZE+ARROW_WIDTH,height:ICON_SIZE}}>
+        style={{visibility:'hidden',width:ICON_SIZE,height:ICON_SIZE}}>
       <button ref={iconRef} type="button" data-highlight-note-icon={highlightId}
-        className="flex shrink-0 items-center justify-center bg-[#f5c41a] hover:bg-[#e5b512] text-neutral-950 rounded-full border-2 border-white cursor-pointer"
+        className="relative before:absolute before:-inset-1.5 before:content-[''] flex shrink-0 items-center justify-center bg-[#f5c41a] hover:bg-[#e5b512] text-neutral-950 rounded-full border-2 border-white cursor-pointer"
         style={{visibility: 'hidden', boxSizing:'border-box', flexShrink: 0, transform: 'none', zoom: 1 }} title="Xem/Sửa ghi chú"
-        onMouseEnter={onEnter}
+        onMouseEnter={()=>{setHovered(true);onEnter();}}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => { e.stopPropagation(); onEdit(); }}
         onDoubleClick={e => { e.stopPropagation(); e.preventDefault(); onEdit(); }}
         onContextMenu={e => { e.stopPropagation(); e.preventDefault(); onEdit(); }}>
-        <MessageSquare size={ICON_GLYPH_SIZE} style={{ width: ICON_GLYPH_SIZE, height: ICON_GLYPH_SIZE, flexShrink: 0 }} className="fill-neutral-950 stroke-neutral-950" />
-      </button>
-      <button ref={arrowRef} type="button" data-highlight-note-side={highlightId}
-        className="flex shrink-0 items-center justify-center text-black border-0 bg-transparent cursor-pointer"
-        style={{visibility:'hidden',boxSizing:'border-box'}} title={chosenSide==='above'?'Chuyển ghi chú xuống dưới':'Chuyển ghi chú lên trên'}
-        aria-label={chosenSide==='above'?'Chuyển ghi chú xuống dưới':'Chuyển ghi chú lên trên'}
-        onMouseDown={e=>e.stopPropagation()}
-        onClick={e=>{
-          e.stopPropagation();
-          const next=directionRef.current==='above'?'below':'above';
-          sideRef.current.side=next;
-          placementRef.current=null;
-          positionRef.current?.();
-          onSideChange(next);
-        }}>
-        <svg width="100%" height="100%" viewBox="0 0 12 24" fill="none" aria-hidden="true"
-          data-note-arrow={chosenSide==='above'?'down':'up'} style={{overflow:'visible'}}>
-          <path d={chosenSide==='above'?'M6 5.375 V18.625 M.75 13.375 L6 18.625 L11.25 13.375':'M6 18.625 V5.375 M.75 10.625 L6 5.375 L11.25 10.625'}
-            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
+        {hovered ? <ChevronDown size={ICON_GLYPH_SIZE}/> : <MessageSquare size={ICON_GLYPH_SIZE} className="fill-neutral-950 stroke-neutral-950"/>}
       </button>
       </div>
       {<>

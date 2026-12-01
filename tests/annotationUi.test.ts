@@ -85,9 +85,9 @@ test('Box toolbar shifts continuously at PDF edges without switching abruptly be
 
 
 test('note controls stay bounded across zooms and use a smaller portrait baseline without changing landscape 100%',()=>{
-  assert.equal(noteUiZoom(1,false),1);assert.equal(noteUiZoom(1,true),.86);
+  assert.equal(noteUiZoom(1,false),1);assert.equal(noteUiZoom(1,true),.78);
   for(const zoom of [.1,.25,.5,1,1.5,2,4,8]) {
-    assert.ok(noteUiZoom(zoom,false)>=.9 && noteUiZoom(zoom,false)<=1.12);
+    assert.ok(noteUiZoom(zoom,false)>=.7 && noteUiZoom(zoom,false)<=1.65);
     assert.ok(boxToolbarZoom(zoom,false)>=.94 && boxToolbarZoom(zoom,false)<=1.06);
   }
 });

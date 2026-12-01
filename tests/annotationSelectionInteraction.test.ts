@@ -10,7 +10,7 @@ import {QuickShapesProvider,useQuickShapes} from '../src/contexts/QuickShapesCon
 import {AnnotationSelectionController} from '../src/components/AnnotationSelectionController';
 import {LarkFloatingToolbar} from '../src/components/LarkFloatingToolbar';
 
-async function harness(initialTool:ActiveTool='select') {
+async function harness(initialTool:ActiveTool='select',minimized=false) {
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'});
   const descriptors=new Map<string,PropertyDescriptor|undefined>(),jobs=new Map<number,FrameRequestCallback>();let serial=0;
   for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,CSS:{escape:(s:string)=>s},IS_REACT_ACT_ENVIRONMENT:true,
@@ -33,7 +33,7 @@ async function harness(initialTool:ActiveTool='select') {
   };
   function App() {
     const [tool,setTool]=useState<ActiveTool>(initialTool);model.tool=tool;
-    const [doc,setDoc]=useState<WorkspaceDoc>({...fixture(),id:'doc',fileId:'doc',selectedIds:[],pastStates:[],futureStates:[],isHidden:false} as WorkspaceDoc);
+    const [doc,setDoc]=useState<WorkspaceDoc>({...fixture(),textNotes:fixture().textNotes.map(n=>minimized?{...n,isMinimized:true}:n),id:'doc',fileId:'doc',selectedIds:[],pastStates:[],futureStates:[],isHidden:false} as WorkspaceDoc);
     const ctx=useQuickShapes()!;model.doc=doc;model.ctx=ctx;model.undo=()=>setDoc(old=>({...old,...old.pastStates.at(-1),pastStates:old.pastStates.slice(0,-1)}));
     return React.createElement(React.Fragment,null,
       React.createElement('div',{'data-workspace-doc':'doc'},React.createElement('div',{'data-page-container':'true'},
@@ -60,7 +60,7 @@ async function harness(initialTool:ActiveTool='select') {
 
 test('Shift selects mixed types inside one gold frame and moves them together with one undo snapshot',async()=>{
   const h=await harness();try {
-    await h.selectAll();assert.equal(h.model.doc.selectedIds.length,6);
+    await h.selectAll();assert.equal(h.model.doc.selectedIds.length,5);
     const frame=h.doc.querySelector<HTMLElement>('[data-annotation-group-frame]')!;
     assert.ok(frame.style.border.includes('rgb(245, 196, 26)'));
     await h.pointer(h.element('b'),'pointerdown',120,120);
@@ -68,7 +68,7 @@ test('Shift selects mixed types inside one gold frame and moves them together wi
     await h.pointer(h.dom.window,'pointerup',140,150);
     const doc=h.model.doc;
     assert.equal(doc.boxes[0].x,12);assert.equal(doc.textNotes[0].x,42);assert.equal(doc.freeTexts[0].x,12);
-    assert.equal(doc.drawings[0].points[0].x,12);assert.equal(doc.highlights[0].rects[0].x,12);
+    assert.equal(doc.drawings[0].points[0].x,12);assert.equal(doc.highlights[0].rects[0].x,10);
     assert.equal(doc.textNotes[0].text,'Dòng một\nDòng hai');assert.equal(doc.pastStates.length,1);
     await act(async()=>h.model.undo());assert.deepEqual(annotationSnapshot(h.model.doc),fixture());
     await h.pointer(h.element('n'),'pointerdown',100,100,{shiftKey:true});assert.equal(h.model.doc.selectedIds.includes('n'),false);
@@ -80,20 +80,20 @@ test('Option duplicates a mixed group; Delete respects editors, deletes all sele
     const original=fixture();await h.selectAll();
     await h.pointer(h.element('q'),'pointerdown',500,560,{altKey:true});
     await h.pointer(h.dom.window,'pointermove',530,590);await h.flush();await h.pointer(h.dom.window,'pointerup',530,590);
-    const doc=h.model.doc;assert.equal(annotationEntries(doc).length,12);assert.equal(doc.selectedIds.length,6);assert.equal(doc.pastStates.length,1);
+    const doc=h.model.doc;assert.equal(annotationEntries(doc).length,11);assert.equal(doc.selectedIds.length,5);assert.equal(doc.pastStates.length,1);
     for(const {item,kind} of annotationEntries(original))assert.deepEqual((doc[kind] as any[]).find(x=>x.id===item.id),item);
-    await act(async()=>h.doc.querySelector<HTMLTextAreaElement>('textarea')!.focus());await h.key('Delete');assert.equal(annotationEntries(h.model.doc).length,12);
+    await act(async()=>h.doc.querySelector<HTMLTextAreaElement>('textarea')!.focus());await h.key('Delete');assert.equal(annotationEntries(h.model.doc).length,11);
     await act(async()=>h.doc.querySelector<HTMLTextAreaElement>('textarea')!.blur());await h.key('Delete');
     assert.deepEqual(annotationSnapshot(h.model.doc),original);assert.equal(h.model.doc.selectedIds.length,0);
-    await act(async()=>h.model.undo());assert.equal(annotationEntries(h.model.doc).length,12);
+    await act(async()=>h.model.undo());assert.equal(annotationEntries(h.model.doc).length,11);
   } finally {await h.dispose();}
 });
 
-test('mixed groups expose only Copy, resizing scales the group and Escape cancels dragging',async()=>{
+test('mixed groups expose Delete before Copy, resizing scales the group and Escape cancels dragging',async()=>{
   const h=await harness();try {
     await h.selectAll();
     const toolbar=h.doc.querySelector('.annotation-group-toolbar')!;
-    assert.deepEqual([...toolbar.querySelectorAll('button')].map(button=>button.getAttribute('aria-label')),['Sao chép nhóm']);
+    assert.deepEqual([...toolbar.querySelectorAll('button')].map(button=>button.getAttribute('aria-label')),['Xóa nhóm','Sao chép nhóm']);
     const before=annotationSnapshot(h.model.doc),history=h.model.doc.pastStates.length;
     await h.pointer(h.element('b'),'pointerdown',120,120);await h.pointer(h.dom.window,'pointermove',140,140);await h.flush();await h.key('Escape');
     assert.deepEqual(annotationSnapshot(h.model.doc),before);assert.equal(h.model.doc.pastStates.length,history);
@@ -116,8 +116,8 @@ test('the group frame follows zoom synchronously and copying selects the copies'
     item.dispatchEvent(new h.dom.window.Event('pdf-zoom-frame'));
     assert.equal(frame.style.left,'8px');
     await h.click('Sao chép nhóm');
-    assert.equal(annotationEntries(h.model.doc).length,12);
-    assert.equal(h.model.doc.selectedIds.length,6);
+    assert.equal(annotationEntries(h.model.doc).length,11);
+    assert.equal(h.model.doc.selectedIds.length,5);
     assert.equal(h.model.doc.pastStates.length,1);
   } finally {await h.dispose();}
 });
@@ -154,7 +154,7 @@ test('temporary group copies start their own 3-second deadline on release, remai
 });
 
 test('Option and Delete also work on one Box, note, text, drawing, arrow or text highlight without affecting originals',async()=>{
-  for(const id of ['b','n','t','d','q','h']) {
+  for(const id of ['b','n','t','d','q']) {
     const h=await harness();try {
       await h.pointer(h.element(id),'pointerdown',100,100,{altKey:true});
       await h.pointer(h.dom.window,'pointerup',120,120);
@@ -197,7 +197,7 @@ test('group corner resize hides toolbar throughout the drag and keeps selection 
       assert.ok(h.doc.body.hasAttribute('data-annotation-resizing'));
       await h.pointer(h.dom.window,'pointerup',310,310);
       assert.equal(h.doc.body.hasAttribute('data-annotation-resizing'),false);
-      assert.equal(h.model.doc.selectedIds.length,6);
+      assert.equal(h.model.doc.selectedIds.length,5);
     }
   } finally {await h.dispose();}
 });
@@ -222,4 +222,24 @@ test('dragging blank paper through annotations selects intersecting objects with
     await h.pointer(h.dom.window,'pointerup',950,40);
     assert.equal(h.model.doc.selectedIds.length,0);
   } finally {await h.dispose();}
+});
+
+
+test('marquee excludes text Highlights and closed note icons, while open note content participates',async()=>{
+  for(const minimized of [false,true]) {
+    const h=await harness('select',minimized);try {
+      const canvas=h.doc.querySelector('[data-empty-canvas]')!;
+      await h.pointer(canvas,'pointerdown',0,0);
+      await h.pointer(h.dom.window,'pointermove',1000,800);
+      await h.pointer(h.dom.window,'pointerup',1000,800);
+      assert.equal(h.model.doc.selectedIds.includes('h'),false);
+      assert.equal(h.model.doc.selectedIds.includes('n'),!minimized);
+      assert.ok(h.model.doc.selectedIds.includes('b'));
+      const before=annotationSnapshot(h.model.doc);
+      await h.click('Xóa nhóm');
+      assert.deepEqual(h.model.doc.highlights,before.highlights);
+      assert.equal(h.model.doc.boxes.length,0);
+      await act(async()=>h.model.undo());assert.deepEqual(annotationSnapshot(h.model.doc),before);
+    } finally {await h.dispose();}
+  }
 });

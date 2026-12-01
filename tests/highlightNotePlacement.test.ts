@@ -5,7 +5,7 @@ import {JSDOM} from 'jsdom';
 import {HighlightOverlay} from '../src/components/HighlightOverlay';
 import type {HighlightAnnotation} from '../src/types';
 
-test('note icon stays on its stored first/last endpoint during scrolling, switches manually, and retains popup hover',async()=>{
+test('note icon stays on its stored first/last endpoint during scrolling, retains its side, and retains popup hover',async()=>{
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'});
   const descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0;
   const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,
@@ -52,31 +52,17 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     assert.equal(icon().style.visibility,'hidden');
     pageTop=100;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(model.note.noteSide,'above');assert.equal(icon().dataset.popupDirection,'above');
-    assert.equal(parseFloat(badge().style.left),630);
-    assert.equal(parseFloat(badge().style.width),30.1);assert.equal(parseFloat(badge().style.height),19.78);
+    assert.equal(parseFloat(badge().style.left),631);
+    assert.equal(parseFloat(badge().style.width),17.94);assert.equal(parseFloat(badge().style.height),17.94);
     assert.ok(!badge().className.includes('bg-'));assert.ok(!badge().className.includes('border-'));
-    assert.equal(parseFloat(icon().style.width),19.78);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
-    assert.ok(badge().contains(icon()));assert.ok(badge().contains(doc.querySelector('[data-highlight-note-side]')));
-    assert.ok(doc.querySelector('[data-highlight-note-side] [data-note-arrow=down]'));
-    assert.ok(doc.querySelector('[data-highlight-note-side]')!.className.includes('text-black'));
-    assert.equal(doc.querySelector('[data-highlight-note-side] path')!.getAttribute('stroke-width'),'1.5');
-    const arrow=doc.querySelector<HTMLElement>('[data-highlight-note-side]')!;
-    assert.equal(badge().style.gap,'0px');assert.equal(arrow.style.alignItems,'center');
-    assert.equal(arrow.style.top,'');
-    const assertCentred=(button:HTMLElement)=>{
-      const path=button.querySelector('path')!,svgHeight=parseFloat(button.querySelector('svg')!.style.height);
-      const [,start,end]=path.getAttribute('d')!.match(/^M6 ([\d.]+) V([\d.]+)/)!;
-      const inkCentre=(Number(start)+Number(end))/2;
-      const screenCentre=(parseFloat(button.style.height)-svgHeight)/2+inkCentre*svgHeight/24;
-      assert.ok(Math.abs(screenCentre-parseFloat(icon().style.height)/2)<1e-9);
-      assert.equal(path.getAttribute('stroke-linecap'),'round');
-    };
-    assertCentred(arrow);
-    assert.ok(Math.abs(parseFloat(arrow.querySelector('svg')!.style.height)-19.78*2/3)<1e-9);
+    assert.equal(parseFloat(icon().style.width),17.94);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
+    assert.ok(badge().contains(icon()));
+    assert.equal(doc.querySelector('[data-highlight-note-side]'),null);
     await act(async()=>{doc.getElementById('hl-h-rect-0')!.dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});
     assert.equal(popup().style.visibility,'hidden');
     await act(async()=>{icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});await flush();
     assert.equal(popup().style.visibility,'visible');
+    assert.ok(icon().querySelector('.lucide-chevron-down'));
     await act(async()=>{
       icon().dispatchEvent(new dom.window.MouseEvent('mouseout',{bubbles:true,relatedTarget:popup()}));
       popup().dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true}));
@@ -99,7 +85,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     await click('Phóng lớn popup ghi chú');await flush();
     const card=doc.querySelector<HTMLElement>('[data-highlight-note-preview]')!;
     assert.equal(card.style.zoom,'1');assert.equal(card.style.transform,'');
-    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.86*.94*1.1)<1e-9);
+    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.78*.94*1.1)<1e-9);
     await click('Thu nhỏ popup ghi chú');await click('Thu nhỏ popup ghi chú');await flush();
     assert.equal(model.note.notePopupScale,.9);assert.equal(card.style.zoom,'1');
     assert.ok(Number(card.style.getPropertyValue('--highlight-ui-scale'))<1);
@@ -109,25 +95,17 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);
     pageTop=-250;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
-    await act(async()=>doc.querySelector('[data-highlight-note-side]')!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));await flush();
-    assert.equal(model.note.noteSide,'below');assert.equal(icon().dataset.popupDirection,'below');
-    assert.equal(parseFloat(badge().style.left),310); // shorter last line, not the first line or union's right edge
-    assert.equal(parseFloat(badge().style.top),416);
-    assert.ok(doc.querySelector('[data-highlight-note-side] [data-note-arrow=up]'));
-    assert.equal(doc.querySelector<HTMLElement>('[data-highlight-note-side]')!.style.alignItems,'center');
-    assertCentred(doc.querySelector<HTMLElement>('[data-highlight-note-side]')!);
-    assert.equal(parseFloat(doc.querySelector<HTMLElement>('[data-highlight-note-side]')!.style.paddingTop),parseFloat(icon().style.borderWidth));
     await act(async()=>model.select(true));await flush(); // moving the interactive overlay between base/elevated portals must not reset the side
-    assert.equal(icon().dataset.popupDirection,'below');
+    assert.equal(icon().dataset.popupDirection,'above');
     const toolbar=doc.querySelector<HTMLElement>('.highlight-popup-toolbar')!,toolbarZoom=Number(toolbar.style.zoom);
     await click('Hiện chỉnh kích thước toolbar Highlight');await click('Phóng lớn toolbar Highlight');await flush();
     assert.equal(model.note.toolbarScale,1.1);assert.ok(Math.abs(Number(toolbar.style.zoom)-toolbarZoom*1.1)<1e-9);
     assert.equal(JSON.stringify(model.note.rects),rects);
     assert.equal(doc.querySelector('[data-annotation-id="h"]')!.className.includes('ring-blue'),false);
     pageTop=200;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
-    assert.equal(icon().dataset.popupDirection,'below');
+    assert.equal(icon().dataset.popupDirection,'above');
     await act(async()=>model.select(false));await flush();
-    assert.equal(icon().dataset.popupDirection,'below');
+    assert.equal(icon().dataset.popupDirection,'above');
   } finally {
     await act(async()=>root.unmount());dom.window.close();
     for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}
