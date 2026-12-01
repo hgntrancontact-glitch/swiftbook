@@ -443,6 +443,16 @@ test('timer menu changes only future temporary shapes and normal shapes are sele
     assert.deepEqual(Array.from(options).map(o=>o.textContent),['0s tan biến','3 giây','5 giây','7 giây']);
     await act(async()=>options[2].dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
     assert.equal(h.model.state.temporaryDuration,5);
+    const timer=()=>h.dom.window.document.querySelector('[aria-label="Thời gian hình tạm"]')!;
+    assert.equal(timer().querySelector('text')?.textContent,'5s');
+    for(const [seconds,index] of [[0,0],[3,1],[7,3],[5,2]]) {
+      await h.click('Thời gian hình tạm');
+      const option=h.dom.window.document.querySelectorAll('[role="menuitemradio"]')[index];
+      await act(async()=>option.dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
+      assert.equal(timer().querySelector('text')?.textContent,`${seconds}s`);
+      assert.equal(timer().getAttribute('title'),`Thời gian hình tạm: ${seconds}s`);
+      assert.equal(h.model.state.temporaryDuration,seconds);
+    }
     await h.click('Mũi tên tạm — mất sau 3 giây');
     await h.pointer(h.svg(),'pointerdown',100,400);await h.pointer(h.svg(),'pointerup',400,400);
     const temporary=h.model.state.temporary[0];
