@@ -26,7 +26,7 @@ test('Box toolbar changes width, toggles dash/fill directly, retains fill when r
     await act(async()=>root.render(React.createElement(App)));
     assert.equal(doc.querySelectorAll('.box-toolbar-color').length,5);
     const dash=()=>doc.querySelector('[aria-label="Đổi nét viền khung liền hoặc đứt"] rect')!;
-    assert.equal(dash().getAttribute('stroke-dasharray'),'3 3');
+    assert.equal(dash().getAttribute('stroke-dasharray'),'4 2');
     await click('Đổi nét viền khung liền hoặc đứt');assert.equal(saved.borderStyle,'dashed');assert.equal(dash().getAttribute('stroke-dasharray'),null);
     await click('Đổi nét viền khung liền hoặc đứt');assert.equal(saved.borderStyle,'solid');
     await click('Bật nền khung');assert.equal(saved.fillColor,'#22c55e33');

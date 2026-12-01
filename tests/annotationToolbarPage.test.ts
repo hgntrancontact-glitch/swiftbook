@@ -40,7 +40,7 @@ test('mounted Box toolbar measures its PDF page and repositions on box movement 
     assert.equal(toolbar.style.top,'310px');
     paper={left:500,right:800,top:250,bottom:1160};box={left:650,right:750,top:600,bottom:640};
     doc.querySelector('.pdf-viewport-container')!.dispatchEvent(new dom.window.Event('pdf-zoom-frame'));
-    assert.equal(Number(toolbar.dataset.annotationToolbarScale),.72);
+    assert.equal(Number(toolbar.dataset.annotationToolbarScale),.76);
     for(const zoom of [.25,.5,1,1.5,3]) {
       doc.querySelector<HTMLElement>('[data-page-container]')!.dataset.userZoom=String(zoom);
       doc.querySelector('.pdf-viewport-container')!.dispatchEvent(new dom.window.Event('pdf-zoom-frame'));
@@ -51,7 +51,7 @@ test('mounted Box toolbar measures its PDF page and repositions on box movement 
       if (400*scale <= 292) {
         assert.ok(left>=paper.left);assert.ok(left+400*scale<=paper.right);
       }
-      assert.equal(scale,.72*Math.max(.94,Math.min(1.06,Math.pow(zoom,-.07))));
+      assert.equal(scale,.76*Math.max(.97,Math.min(1.03,Math.pow(zoom,-.035))));
       assert.equal(toolbar.getBoundingClientRect().height,44*scale);
     }
   } finally {

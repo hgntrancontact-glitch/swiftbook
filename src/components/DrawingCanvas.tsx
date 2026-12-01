@@ -1,10 +1,10 @@
-import {annotationInkBounds} from '../utils/annotationBounds';
+import {annotationInkBounds,annotationViewLimits,clipAnnotationFrame} from '../utils/annotationBounds';
 import {useDrawingSettings} from '../contexts/QuickShapesContext';
 import {StrokeEndpointHandles} from './StrokeEndpointHandles';
 import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
 import {drawingDashArray} from '../utils/drawingStyle';
 import { annotationCreationScale } from '../utils/annotationCreation';
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { DrawingStroke, DrawingPoint } from '../types';
 import { recognizeSmartShape, recognizeSmartShapeDetailed, recognizeSmartHighlight } from '../utils/shapeRecognizer';
@@ -262,6 +262,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   }, [selectedIds]);
 
   const [freshStrokeId,setFreshStrokeId]=useState<string|null>(null);
+  const smartHandlesRef=useRef<HTMLDivElement>(null);
   const [selectedStrokeId, setSelectedStrokeId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -275,6 +276,23 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   }, [selectedIds]);
 
   useEffect(()=>{if(selectedStrokeId!==freshStrokeId)setFreshStrokeId(null);},[selectedStrokeId]);
+  useLayoutEffect(()=>{
+    const position=()=>{
+      const root=smartHandlesRef.current;if(!root || !selectedStrokeId)return;
+      const elements=Array.from(document.querySelectorAll(`[data-annotation-id="${CSS.escape(selectedStrokeId)}"]`));
+      const ink=annotationInkBounds(elements);if(!ink)return;
+      const left=ink.left-1.25,right=ink.right+1.25,top=ink.top-1.25,bottom=ink.bottom+1.25;
+      root.querySelectorAll<HTMLElement>('[data-smart-handle]').forEach(handle=>{
+        const id=handle.dataset.smartHandle!;
+        handle.style.left=`${id.includes('w')?left:id.includes('e')?right:(left+right)/2}px`;
+        handle.style.top=`${id.includes('n')?top:id.includes('s')?bottom:(top+bottom)/2}px`;
+      });
+      if(elements[0])clipAnnotationFrame(root,annotationViewLimits(elements[0],false));
+    };
+    position();window.addEventListener('scroll',position,true);window.addEventListener('resize',position);
+    window.addEventListener('pdf-zoom-frame',position,true);window.addEventListener('pdf-viewport-pan',position,true);
+    return()=>{window.removeEventListener('scroll',position,true);window.removeEventListener('resize',position);window.removeEventListener('pdf-zoom-frame',position,true);window.removeEventListener('pdf-viewport-pan',position,true);};
+  },[selectedStrokeId,strokes,scale]);
   const isStrokeElevated = (strokeId: string) => {
     if (draggingStrokeId === strokeId || resizingStrokeId === strokeId) return true;
     if (selectedIds && selectedIds.includes(strokeId)) return true;
@@ -1387,7 +1405,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
           return createPortal(
             <div
-              id="smart-shape-handles-portal"
+              ref={smartHandlesRef} id="smart-shape-handles-portal"
               className="fixed inset-0 pointer-events-none z-[99999999] select-none"
               onMouseEnter={() => {
                 if (isDrawingMode) setIsHoveringShape(true);
@@ -1419,7 +1437,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {/* Corner Handles (4 points) - Compact round blue dots with white border matching Figma/GoodNotes */}
               {cornerHandles.map((handle) => (
                 <div
-                  key={handle.id}
+                  key={handle.id} data-smart-handle={handle.id}
                   className="fixed -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow-lg pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
                   style={{
                     left: `${handle.screenX}px`,
@@ -1441,7 +1459,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {/* Edge Midpoint Handles (4 points - Rectangle/Square & Circle/Oval only) */}
               {edgeHandles.map((handle) => (
                 <div
-                  key={handle.id}
+                  key={handle.id} data-smart-handle={handle.id}
                   className="fixed -translate-x-1/2 -translate-y-1/2 w-[10px] h-[10px] rounded-full bg-[#f5c41a] border-2 border-white shadow-lg pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
                   style={{
                     left: `${handle.screenX}px`,

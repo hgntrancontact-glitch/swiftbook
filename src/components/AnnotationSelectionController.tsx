@@ -2,6 +2,7 @@ import React,{useEffect,useLayoutEffect,useRef,useCallback} from 'react';
 import {createPortal} from 'react-dom';
 import {Copy,Trash2} from 'lucide-react';
 import type {ActiveTool,HistorySnapshot,WorkspaceDoc,DrawingStroke} from '../types';
+import {moveAnnotationsAcrossPages} from '../utils/annotationMovement';
 import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {annotationEntries,annotationSnapshot,editAnnotations,transformAnnotations,type PageBounds,type SelectionBounds,type GroupTransform} from '../utils/annotationSelection';
@@ -18,13 +19,14 @@ type Drag={docId:string;pointer:number;x:number;y:number;lastX:number;lastY:numb
   pages:PageBounds;measured:Record<string,SelectionBounds>;bounds:SelectionBounds;clones?:Record<string,string>;corner?:number;moved:boolean};
 const editable=(target:Element|null)=>!!target?.closest('input,textarea,select,[contenteditable="true"]');
 const surface=(target:Element|null)=>target?.closest('[data-annotation-id]');
-const ui=(target:Element|null)=>target?.closest('[data-quick-shape-ui],[data-note-size-controls],.annotation-group-ui,.ft-toolbar,.unified-group-toolbar,.floating-submenu,.box-floating-toolbar,.highlight-popup-toolbar,.highlight-note-preview,#bottom-toolbar-dock');
+const ui=(target:Element|null)=>target?.closest('[data-highlight-note-overlay],[data-quick-shape-ui],[data-note-size-controls],.annotation-group-ui,.ft-toolbar,.unified-group-toolbar,.floating-submenu,.box-floating-toolbar,.highlight-popup-toolbar,.highlight-note-preview,#bottom-toolbar-dock');
 
 export function AnnotationSelectionController(props:Props) {
   const ctx=useQuickShapes()!;
   const latest=useRef({...props,ctx});latest.current={...props,ctx};
   const drag=useRef<Drag|null>(null),frame=useRef(0),blockedClick=useRef(false);
   const groupFrame=useRef<HTMLDivElement>(null);
+  const members=useRef<HTMLDivElement>(null);
   const copyToolbar=useRef<HTMLDivElement>(null);
   const marquee=useRef<{docId:string;pointer:number;x:number;y:number;matched:boolean;ids:string[]}|null>(null);
   const suppressMouseUp=useRef(false);
@@ -39,7 +41,10 @@ export function AnnotationSelectionController(props:Props) {
       props.onActiveToolChange?.(previous.tool);
     }
   },[props.activeTool,props.disabled,active?.id,active?.selectedIds]);
-  const snapshot=(doc:WorkspaceDoc)=>({...annotationSnapshot(doc),drawings:[...doc.drawings,...latest.current.ctx.temporary.filter(s=>s.fileId===doc.fileId),...latest.current.ctx.previewShapes.filter(s=>s.fileId===doc.fileId)]});
+  const snapshot=(doc:WorkspaceDoc)=>({...annotationSnapshot(doc),freeTexts:doc.freeTexts.map(text=>{
+    const editor=document.getElementById(`editable-${text.id}`);
+    return editor?.getAttribute('contenteditable')==='true'?{...text,text:editor.innerHTML}:text;
+  }),drawings:[...doc.drawings,...latest.current.ctx.temporary.filter(s=>s.fileId===doc.fileId),...latest.current.ctx.previewShapes.filter(s=>s.fileId===doc.fileId)]});
   const elements=(id:string)=>Array.from(document.querySelectorAll<HTMLElement>(`[data-annotation-id="${CSS.escape(id)}"]`));
   const measure=(ids:string[])=>annotationInkBounds(ids.flatMap(elements));
   const copy=useCallback(()=>{
@@ -52,7 +57,11 @@ export function AnnotationSelectionController(props:Props) {
       if(page)pages[item.pageNumber]=page.getBoundingClientRect();
     }
     const clones=Object.fromEntries(ids.map(id=>[id,`annotation_${crypto.randomUUID()}`]));
-    apply(active.id,transformAnnotations(base,ids,pages,{dx:12,dy:12,scale:1,originX:0,originY:0},clones),Object.values(clones),base,clones);
+    let next=transformAnnotations(base,ids,pages,{dx:12,dy:12,scale:1,originX:0,originY:0},clones);
+    for(const {item} of selected){const ink=measure([item.id]),page=pages[item.pageNumber],id=clones[item.id];
+      if(ink && page)next=moveAnnotationsAcrossPages(next,[id],pages,{[id]:{...ink,left:ink.left+12,top:ink.top+12}},0,0,{[item.pageNumber]:page});
+    }
+    apply(active.id,next,Object.values(clones),base,clones);
   },[]);
   const remove=useCallback(()=>{
     const doc=latest.current.docs.find(d=>d.id===latest.current.activeId);if(!doc)return;
@@ -62,6 +71,19 @@ export function AnnotationSelectionController(props:Props) {
   const refresh=()=>{
     const {docs,activeId}=latest.current,doc=docs.find(d=>d.id===activeId);
     const frame=groupFrame.current;
+    if(members.current) {
+      const selected=doc?.selectedIds || [];
+      members.current.replaceChildren(...(selected.length>1?selected.flatMap(id=>{
+        const bounds=measure([id]);if(!bounds)return [];
+        const marker=document.createElement('div');marker.className='annotation-member-marker';
+        Object.assign(marker.style,{left:`${bounds.left-1}px`,top:`${bounds.top-1}px`,width:`${bounds.width+2}px`,height:`${bounds.height+2}px`});
+        marker.dataset.memberId=id;
+        return [marker];
+      }):[]));
+    }
+    members.current?.querySelectorAll<HTMLElement>('[data-member-id]').forEach(marker=>{
+      const anchor=elements(marker.dataset.memberId!)[0];if(anchor)clipAnnotationFrame(marker,annotationViewLimits(anchor,false));
+    });
     if(!frame)return;
     const ink=doc && measure(doc.selectedIds);
     const bounds=ink?{left:ink.left-2,top:ink.top-2,width:ink.width+4,height:ink.height+4}:null;
@@ -90,7 +112,7 @@ export function AnnotationSelectionController(props:Props) {
     const entries=doc?annotationEntries(snapshot(doc)).filter(({item})=>doc.selectedIds.includes(item.id)):[];
     const editors=new Set(entries.map(({kind,item})=>kind==='drawings'?((item as DrawingStroke).quickShape?'quick':(item as DrawingStroke).isHighlighter?'highlighter':'pen'):kind));
     document.body.toggleAttribute('data-annotation-mixed',editors.size>1);
-    refresh();
+    refresh();window.dispatchEvent(new window.Event('annotation-geometry-change'));
   },[props.disabled,active?.id,active?.selectedIds,active?.drawings,active?.boxes,active?.textNotes,active?.freeTexts,active?.highlights,ctx.temporary,ctx.previewShapes]);
   useLayoutEffect(()=>{
     if(!groupFrame.current || !active || typeof ResizeObserver==='undefined')return;
@@ -124,6 +146,8 @@ export function AnnotationSelectionController(props:Props) {
     const changed=persistentBase && (Object.keys(persistent) as (keyof HistorySnapshot)[]).some(key=>persistent[key].length!==persistentBase[key].length ||
       persistent[key].some((item,index)=>item!==persistentBase[key][index] && JSON.stringify(item)!==JSON.stringify(persistentBase[key][index])));
     onApply(docId,persistent,ids,changed?persistentBase:undefined);
+    const selectedStroke=next.drawings.find(s=>s.id===ctx.selection?.id);
+    if(selectedStroke && selectedStroke.pageNumber!==ctx.selection?.pageNumber)ctx.select(selectedStroke,doc.fileId);
     for(const shape of next.drawings) {
       if(temp.has(shape.id))ctx.store.update(shape.id,shape);
       else if(base && tempCopies.has(shape.id))ctx.store.add(shape,doc.fileId,ctx.temporaryDuration);
@@ -158,15 +182,27 @@ export function AnnotationSelectionController(props:Props) {
       transform.scale=Math.max(.1,Math.min(20,1+(transform.dx*vx+transform.dy*vy)/(vx*vx+vy*vy)));
       transform.dx=0;transform.dy=0;transform.originX=fixed.x;transform.originY=fixed.y;
     } else {
-      const entries=annotationEntries(own.base).filter(({item})=>own.ids.includes(item.id));
-      const xMin=Math.max(...entries.map(({item})=>{const p=pages[item.pageNumber],r=measured[item.id];return p && r?p.left-r.left:-Infinity;}));
-      const xMax=Math.min(...entries.map(({item})=>{const p=pages[item.pageNumber],r=measured[item.id];return p && r?p.left+p.width-r.left-r.width:Infinity;}));
-      const yMin=Math.max(...entries.map(({item})=>{const p=pages[item.pageNumber],r=measured[item.id];return p && r?p.top-r.top:-Infinity;}));
-      const yMax=Math.min(...entries.map(({item})=>{const p=pages[item.pageNumber],r=measured[item.id];return p && r?p.top+p.height-r.top-r.height:Infinity;}));
-      transform.dx=Math.max(Math.min(0,xMin),Math.min(Math.max(0,xMax),transform.dx));
-      transform.dy=Math.max(Math.min(0,yMin),Math.min(Math.max(0,yMax),transform.dy));
+      const destinations:PageBounds={};
+      const column=document.querySelector(`[data-workspace-doc="${CSS.escape(own.docId)}"]`);
+      column?.querySelectorAll<HTMLElement>('[data-page-container="true"]').forEach(page=>{
+        const number=Number(page.dataset.pageNumber || page.id.split('-').at(-1));
+        const rect=page.getBoundingClientRect();
+        if(number && rect.width>0 && rect.height>0)destinations[number]=rect;
+      });
+      if(!Object.keys(destinations).length)Object.assign(destinations,pages);
+      const moved=moveAnnotationsAcrossPages(own.base,own.ids,pages,measured,transform.dx,transform.dy,destinations);
+      if(own.clones)return editAnnotations(own.base,own.ids,item=>annotationEntries(moved).find(entry=>entry.item.id===item.id)?.item || item,own.clones);
+      return moved;
     }
-    return transformAnnotations(own.base,own.ids,pages,transform,own.clones,measured);
+    let scaled=transformAnnotations(own.base,own.ids,pages,transform,own.clones,measured);
+    for(const {item} of annotationEntries(own.base).filter(({item})=>own.ids.includes(item.id))) {
+      const ink=measured[item.id],page=pages[item.pageNumber];if(!ink || !page)continue;
+      const id=own.clones?.[item.id] || item.id;
+      const scaledInk={left:(ink.left-transform.originX)*transform.scale+transform.originX,
+        top:(ink.top-transform.originY)*transform.scale+transform.originY,width:ink.width*transform.scale,height:ink.height*transform.scale};
+      scaled=moveAnnotationsAcrossPages(scaled,[id],pages,{[id]:scaledInk},0,0,{[item.pageNumber]:page});
+    }
+    return scaled;
   };
   const preview=()=>{
     frame.current=0;
@@ -177,6 +213,9 @@ export function AnnotationSelectionController(props:Props) {
     if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;
     const own=drag.current;drag.current=null;if(!own)return;
     if(cancel)apply(own.docId,own.base,own.ids);
+    else if(!own.moved && own.ids.length===1 && own.base.textNotes.some(n=>n.id===own.ids[0] && n.isMinimized)) {
+      apply(own.docId,editAnnotations(own.base,own.ids,(item,kind)=>kind==='textNotes'?{...item,isMinimized:false}:item),own.ids,own.base);
+    }
     else if(own.moved)apply(own.docId,transformed(own),own.clones?Object.values(own.clones):own.ids,own.base,own.clones);
     refresh();
     document.body.removeAttribute('data-annotation-resizing');
@@ -227,10 +266,12 @@ export function AnnotationSelectionController(props:Props) {
         ctx.setSelection(null);ctx.setOpen(false);return;
       }
       const ids=doc.selectedIds.includes(id)?doc.selectedIds:[id];
-      if(event.altKey || ids.length>1 || doc.highlights.some(h=>h.id===id)) {
+      if(event.altKey || ids.length>1 || doc.highlights.some(h=>h.id===id) || (!target?.closest('button,input,textarea') && !target?.closest('[contenteditable="true"]')?.contains(document.activeElement))) {
         event.preventDefault();event.stopImmediatePropagation();
         if(ids.length===1)onSelect(doc.id,id,false);
-        begin(event,doc,ids);return;
+        begin(event,doc,ids);
+        const stroke=snapshot(doc).drawings.find(s=>s.id===id);if(stroke)ctx.select(stroke,doc.fileId);
+        return;
       }
       const stroke=snapshot(doc).drawings.find(s=>s.id===id);
       if(stroke && activeTool==='select') {
@@ -273,7 +314,7 @@ export function AnnotationSelectionController(props:Props) {
           if(doc && strokes.length===region.ids.length && strokes.length)latest.current.ctx.select(strokes[0],doc.fileId);
         }
       }
-      if(drag.current?.pointer===event.pointerId){move(event);finish(event.type==='pointercancel');}
+      if(drag.current?.pointer===event.pointerId){move(event);finish(event.type==='pointercancel');suppressMouseUp.current=true;}
       document.body.removeAttribute('data-annotation-resizing');
     };
     const suppressText=(event:MouseEvent)=>{
@@ -352,8 +393,9 @@ export function AnnotationSelectionController(props:Props) {
   const pureText=kinds.size===1 && kinds.has('freeTexts');
   const boxes=kinds.size===1 && kinds.has('boxes')?active.boxes.filter(box=>ids.includes(box.id)):[];
   const showCopy=ids.length>1 && !pureText && boxes.length<2 && !ctx.groupCopy;
-  const singleNative=ids.length===1 && (kinds.has('freeTexts') || (kinds.has('drawings') && selected.some(({item})=>(item as DrawingStroke).quickShape==='line' || (item as DrawingStroke).quickShape==='arrow' || hasStrokeEndpoints(item as DrawingStroke))));
+  const singleNative=ids.length===1 && (kinds.has('highlights') || kinds.has('freeTexts') || (kinds.has('drawings') && selected.some(({item})=>(item as DrawingStroke).quickShape==='line' || (item as DrawingStroke).quickShape==='arrow' || hasStrokeEndpoints(item as DrawingStroke))));
   return createPortal(<div className="annotation-group-ui noto-ui" data-quick-shape-ui>
+    <div ref={members} aria-hidden="true"/>
     {!singleNative && <div ref={groupFrame} data-annotation-group-frame style={{position:'fixed',zIndex:89000,visibility:'hidden',border:'1.5px solid #f5c41a',pointerEvents:'none'}}>
       {ids.length>1 && [0,1,2,3].map(side=><div key={side} aria-label="Di chuyển nhóm" style={{position:'absolute',pointerEvents:'auto',cursor:'move',...(side%2===0?{left:0,right:0,height:8,...(side===0?{top:-4}:{bottom:-4})}:{top:0,bottom:0,width:8,...(side===1?{right:-4}:{left:-4})})}}
         onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids);}}/>)}

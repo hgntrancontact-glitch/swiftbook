@@ -470,3 +470,26 @@ test('Selection mode delegates quick-shape handles to their endpoint editor rath
     } finally {await h.dispose();}
   }
 });
+
+test('four line variants retain independent straight/curved choices without changing the timer',async()=>{
+ const h=await harness('quick_arrow');try {
+  const tools=['quick_arrow','quick_line','quick_arrow_temporary','quick_line_temporary'] as const;
+  const labels=['Mũi tên','Đường Line','Mũi tên tạm — mất sau 3 giây','Line tạm — mất sau 3 giây'];
+  await act(async()=>h.model.state.setTemporaryDuration(7));
+  for(let i=0;i<tools.length;i++) {
+   await h.click(`Kiểu đường ${labels[i]}`);
+   const option=[...h.dom.window.document.querySelectorAll('[role="menuitemradio"]')].find(e=>e.textContent==='Đường cong')!;
+   await act(async()=>option.dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
+   assert.equal(h.model.tool,tools[i]);assert.equal(h.model.state.temporaryDuration,7);
+   await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',400,200);
+   const shape=i<2?h.model.shapes.at(-1)!:h.model.state.temporary.at(-1)!;
+   assert.ok(shape.points[1].y>shape.points[0].y);
+   assert.equal(h.model.state.lineModes[tools[i]],'curved');
+  }
+  await h.click('Kiểu đường Mũi tên');
+  const option=[...h.dom.window.document.querySelectorAll('[role="menuitemradio"]')].find(e=>e.textContent==='Đường thẳng')!;
+  await act(async()=>option.dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
+  assert.equal(h.model.state.lineModes.quick_arrow,'straight');assert.equal(h.model.state.lineModes.quick_line,'curved');
+  assert.equal(h.model.state.temporaryDuration,7);
+ } finally {await h.dispose();}
+});

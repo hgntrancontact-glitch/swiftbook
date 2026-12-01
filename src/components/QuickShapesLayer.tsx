@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import type {ActiveTool,DrawingPoint,DrawingStroke} from '../types';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {annotationCreationScale} from '../utils/annotationCreation';
-import {hitQuickShape,isQuickShapeTool,moveQuickHandle,quickGeometry,quickHandles,quickPoints,quickToolKind,translateQuickPoints} from '../utils/quickShapes';
+import {fitQuickShape,hitQuickShape,isQuickShapeTool,moveQuickHandle,quickGeometry,quickHandles,quickPoints,quickToolKind,translateQuickPoints} from '../utils/quickShapes';
 
 type Props={fileId:string;pageNumber:number;width:number;height:number;scale:number;eraserSize?:number;activeTool:ActiveTool;drawings:DrawingStroke[];
   onAddStroke:(shape:Omit<DrawingStroke,'id'|'createdAt'>)=>string|void;
@@ -56,7 +56,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
       if((event.target as Element)?.closest?.('input,textarea,[contenteditable="true"]'))return;
       if(event.key==='Shift') {
         const own=interaction.current;
-        if(own?.mode==='create' && own.shape) setDraft({...own.shape,points:quickPoints(own.shape.quickShape!,own.start,own.last,event.type==='keydown')});
+        if(own?.mode==='create' && own.shape) setDraft({...own.shape,points:quickPoints(own.shape.quickShape!,own.start,own.last,event.type==='keydown',state.lineModes[activeTool]==='curved')});
       }
       if(event.type!=='keydown')return;
       if(event.key==='Escape') {const pointer=interaction.current?.pointer;interaction.current=null;setDraft(null);if(pointer!==undefined && svg.current?.hasPointerCapture(pointer))svg.current.releasePointerCapture(pointer);if(selectedId)state.setSelection(null);}
@@ -97,7 +97,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     const zoom=Number(svg.current?.closest<HTMLElement>('[data-user-zoom]')?.dataset.userZoom || 1);
     const kind=quickToolKind(activeTool);
     const created:DrawingStroke={id:crypto.randomUUID(),createdAt:Date.now(),pageNumber,quickShape:kind,
-      points:quickPoints(kind,p,p,event.shiftKey),color:state.settings.color,size:state.settings.size,dashStyle:state.settings.dashStyle,
+      points:quickPoints(kind,p,p,event.shiftKey,state.lineModes[activeTool]==='curved'),color:state.settings.color,size:state.settings.size,dashStyle:state.settings.dashStyle,
       opacity:1,referenceScale:annotationCreationScale(scale,zoom)};
     state.setSelection(null);
     interaction.current={mode:'create',pointer:event.pointerId,start:p,last:p,shape:created,temporary:activeTool.endsWith('_temporary'),dirty:false};
@@ -109,9 +109,10 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     if(own.mode==='erase'){erase(p);return;}
     const shape=own.shape!;
     const handle=own.mode==='handle'?quickHandles(shape)[own.handle!]:null;
-    const points=own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey):
+    const points=own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey,state.lineModes[activeTool]==='curved'):
       handle?moveQuickHandle(shape,own.handle!,{x:Math.max(0,Math.min(100,handle.x+p.x-own.start.x)),y:Math.max(0,Math.min(100,handle.y+p.y-own.start.y))}):translateQuickPoints(shape.points,p.x-own.start.x,p.y-own.start.y);
-    setDraft({...shape,points});
+    const next={...shape,points};
+    setDraft(own.mode==='create'?fitQuickShape(next,width,height,scale):next);
   };
   const finish=(event:React.PointerEvent,cancel=false)=>{
     const own=interaction.current;if(!own || own.pointer!==event.pointerId)return;

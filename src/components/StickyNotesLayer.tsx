@@ -54,10 +54,18 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
       layer.style.zoom = String(live);
       layer.style.transformOrigin = '0 0';
       layer.style.transform = live === 1 ? '' : `scale(${1 / live})`;
-      layer.querySelectorAll<HTMLElement>('[data-sticky-note-icon]').forEach(icon => { icon.style.zoom = String(1 / live); });
+      const zoom=Number(wrapper.dataset.userZoom || 1)*live;
+      const iconScale=Math.max(.7,Math.min(1.65,Math.pow(zoom,.4)));
+      layer.querySelectorAll<HTMLElement>('[data-sticky-note-icon]').forEach(icon => {
+        icon.style.zoom=String(iconScale/live);
+        // Expanded paper writes a fitted clamp on its parent. Clear that
+        // paper-sized clamp when the same parent now holds only the icon.
+        const note=notes.find(note=>note.id===icon.dataset.stickyNoteIcon);
+        if(note && icon.parentElement){icon.parentElement.style.left=`${note.x}%`;icon.parentElement.style.top=`${note.y}%`;}
+      });
     };
     const observer = new MutationObserver(update);
-    observer.observe(wrapper, { attributes: true, attributeFilter: ['style'] });
+    observer.observe(wrapper, { attributes: true, attributeFilter: ['style','data-user-zoom'] });
     observer.observe(page, { attributes: true, attributeFilter: ['style'] });
     update();
     return () => {
@@ -67,7 +75,7 @@ export const StickyNotesLayer: React.FC<StickyNotesLayerProps> = ({
       layer.style.width = '';
       layer.style.height = '';
     };
-  }, [hasNotes, pageNumber, scale]);
+  }, [hasNotes, pageNumber, scale, notes]);
 
   const getPageEl = (targetPage: number): HTMLElement | null => {
     if (containerRef.current && targetPage === pageNumber) {

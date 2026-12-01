@@ -93,3 +93,14 @@ test('0/3/5/7-second lifetimes start independently at release, survive edits and
   }
   store.prune();assert.equal(latest.length,0);assert.equal(jobs.size,0);
 });
+
+test('new quick shapes fit their visible curve, arrowhead and stroke inside the page',async()=>{
+ const {fitQuickShape}=await import('../src/utils/quickShapes');
+ for(const quickShape of ['line','arrow','rectangle'] as const)for(const size of [4,20]) {
+  const fitted=fitQuickShape({...shape,quickShape,size,points:quickPoints(quickShape,{x:0,y:0},{x:100,y:100},false,true)},600,800,1);
+  const g=quickGeometry(fitted,600,800,1),ink=[g.start,g.end,...g.arrow];
+  if(g.control)for(let i=0;i<=200;i++){const t=i/200,u=1-t;ink.push({x:u*u*g.start.x+2*u*t*g.control.x+t*t*g.end.x,y:u*u*g.start.y+2*u*t*g.control.y+t*t*g.end.y});}
+  assert.ok(ink.every(p=>p.x>=g.lineWidth/2-.1&&p.x<=600-g.lineWidth/2+.1&&p.y>=g.lineWidth/2-.1&&p.y<=800-g.lineWidth/2+.1));
+  assert.equal(fitted.size,size);
+ }
+});

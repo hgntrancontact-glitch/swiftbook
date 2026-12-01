@@ -7,11 +7,11 @@ export function isQuickShapeTool(tool:ActiveTool):tool is QuickShapeTool {return
 export function quickToolKind(tool:QuickShapeTool):QuickShapeKind {
   return tool.includes('rectangle')?'rectangle':tool.includes('line')?'line':'arrow';
 }
-export function quickPoints(kind:QuickShapeKind,start:DrawingPoint,end:DrawingPoint,shift=false):DrawingPoint[] {
+export function quickPoints(kind:QuickShapeKind,start:DrawingPoint,end:DrawingPoint,shift=false,curved=false):DrawingPoint[] {
   const last={x:Math.max(0,Math.min(100,end.x)),y:Math.max(0,Math.min(100,end.y))};
   if(kind==='rectangle') return [{...start},{x:Math.max(start.x,last.x),y:Math.max(start.y,last.y)}];
   if(shift) last.y=start.y;
-  return [{...start},{x:(start.x+last.x)/2,y:(start.y+last.y)/2},last];
+  return [{...start},{x:(start.x+last.x)/2-(curved?(last.y-start.y)*.2:0),y:(start.y+last.y)/2+(curved?(last.x-start.x)*.2:0)},last];
 }
 export function quickGeometry(stroke:Pick<DrawingStroke,'points'|'quickShape'|'size'|'referenceScale'>,width:number,height:number,scale:number) {
   const px=(p:DrawingPoint)=>({x:p.x/100*width,y:p.y/100*height});
@@ -85,4 +85,20 @@ export function drawQuickShape(ctx:CanvasRenderingContext2D,stroke:DrawingStroke
   if(g.arrow.length) {
     ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(g.arrow[0].x,g.arrow[0].y);ctx.lineTo(g.arrow[1].x,g.arrow[1].y);ctx.lineTo(g.arrow[2].x,g.arrow[2].y);ctx.stroke();
   }
+}
+
+/** Fit the visible shaft and head, including round stroke caps, into the paper. */
+export function fitQuickShape(stroke:DrawingStroke,width:number,height:number,scale:number):DrawingStroke {
+  let result=stroke;
+  for(let pass=0;pass<3;pass++) {
+    const g=quickGeometry(result,width,height,scale),points=[g.start,g.end,...g.arrow];
+    if(g.control)for(let i=1;i<48;i++){const t=i/48,u=1-t;points.push({x:u*u*g.start.x+2*u*t*g.control.x+t*t*g.end.x,y:u*u*g.start.y+2*u*t*g.control.y+t*t*g.end.y});}
+    const pad=g.lineWidth/2,left=Math.min(...points.map(p=>p.x))-pad,right=Math.max(...points.map(p=>p.x))+pad;
+    const top=Math.min(...points.map(p=>p.y))-pad,bottom=Math.max(...points.map(p=>p.y))+pad;
+    const ratio=Math.min(1,Math.max(1,width-2*pad)/Math.max(1,right-left),Math.max(1,height-2*pad)/Math.max(1,bottom-top));
+    const dx=Math.max(0,-left)-Math.max(0,right-width),dy=Math.max(0,-top)-Math.max(0,bottom-height);
+    if(ratio===1 && Math.abs(dx)+Math.abs(dy)<.001)return result;
+    result={...result,points:result.points.map(p=>({x:((p.x/100*width-left)*ratio+Math.max(pad,left+dx))/width*100,y:((p.y/100*height-top)*ratio+Math.max(pad,top+dy))/height*100}))};
+  }
+  return result;
 }

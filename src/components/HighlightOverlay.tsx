@@ -83,7 +83,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
   useEffect(()=>{
     if(selectedIds) setActiveHighlightId(selectedIds.length===1 && pageHighlights.some(hl=>hl.id===selectedIds[0])?selectedIds[0]:null);
-  },[selectedIds?.join('|')]);
+  },[selectedIds?.join('|'),pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
   const [hoveredNoteHlId, setHoveredNoteHlId] = useState<string | null>(null);
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
 
@@ -159,7 +159,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     const handleGlobalClickAway = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
-      if (el?.closest?.('.highlight-popup-toolbar, .highlight-note-preview')) {
+      if (el?.closest?.('[data-highlight-note-overlay], .highlight-popup-toolbar, .highlight-note-preview')) {
         return;
       }
       setActiveHighlightId(null);
@@ -187,6 +187,9 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     return (
       <React.Fragment key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}`}>
+        {(activeHighlightId===hl.id || selectedIds?.length===1 && selectedIds[0]===hl.id) && <svg data-highlight-selection-frame viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
+          {hl.rects.map((rect,index)=><polygon key={index} points={highlightCorners(rect).map(p=>p.join(',')).join(' ')} fill="none" stroke="#f5c41a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
+        </svg>}
         {hl.rects.map((rect, idx) => (
           <div
             key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}-interactive-${idx}`}
@@ -200,6 +203,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               width: `${rect.width}%`,
               height: `${rect.height}%`,
               clipPath: highlightClip(rect),
+
             }}
             onMouseDown={(e) => {
               e.stopPropagation();
@@ -212,7 +216,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               e.stopPropagation();
               e.preventDefault();
               setHoveredNoteHlId(null);
-              setActiveHighlightId(activeHighlightId === hl.id ? null : hl.id);
+              setActiveHighlightId(hl.id);onSelect?.(hl.id,false);
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
@@ -244,6 +248,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 onLeave={() => {
                   if (previewMode === 'auto' && !isPinching()) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
                 }}
+                toolbarOpen={activeHighlightId===hl.id}
                 onEdit={() => {
                   focusHighlight(hl.id);
                   closeNotePreview();

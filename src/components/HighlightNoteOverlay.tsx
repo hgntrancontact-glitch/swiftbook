@@ -20,6 +20,7 @@ interface Props {
   onEnter: () => void;
   onLeave: () => void;
   onEdit: () => void;
+  toolbarOpen?: boolean;
   children: React.ReactNode;
 }
 
@@ -31,7 +32,14 @@ const POPUP_GAP = 6;
 
 
 // Page-local overlays scroll natively; dimensions follow document zoom.
-export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScale=1, onSideChange, scopeId, owner, highlightId, mode, showPopup, onEnter, onLeave, onEdit, children }: Props) {
+export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScale=1, onSideChange, scopeId, owner, highlightId, mode, showPopup, onEnter, onLeave, onEdit, toolbarOpen=false, children }: Props) {
+  const clickTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  React.useEffect(()=>()=>{if(clickTimer.current)clearTimeout(clickTimer.current);},[]);
+  const moveSide=()=>{
+    const next=directionRef.current==='above'?'below':'above';
+    sideRef.current.side=next;placementRef.current=null;directionRef.current=next;
+    onSideChange(next);positionRef.current?.();
+  };
   const rootRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLButtonElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
@@ -110,10 +118,13 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       // Scale the entire card once. Its base width and maximum body height
       // are document-space values, not a viewport-dependent size negotiation.
       const popupFactor=factor*HIGHLIGHT_NOTE_SIZE*popupScale;
-      const cardWidth=POPUP_WIDTH*popupFactor;
+      const text=popup.querySelector('[data-highlight-note-text]')?.textContent || '';
+      const preferredWidth=Math.max(POPUP_WIDTH,Math.min(460,Math.max(...text.split('\n').map(line=>line.length))*6.5+24));
+      const cardWidth=Math.min(preferredWidth*popupFactor,Math.max(40,((paper?.width || slot.width)-8)/live));
+      const maxHeight=Math.min(420*popupFactor,Math.max(40,((paper?.height || slot.height)-iconSize*live-16)/live));
       popup.style.width=sized(cardWidth);
-      popup.style.maxHeight=sized(420*popupFactor);
-      popup.style.setProperty('--highlight-popup-height',sized(420*popupFactor));
+      popup.style.maxHeight=sized(maxHeight);
+      popup.style.setProperty('--highlight-popup-height',sized(maxHeight));
       popup.style.borderRadius=sized(12*popupFactor);
       popup.style.overflow='hidden';
       const card=popup.firstElementChild as HTMLElement|null;
@@ -125,7 +136,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         card.style.setProperty('--panel-ui-scale',String(popupFactor*live));
       }
       if(popupHeightRef.current===null) popupHeightRef.current=(card?.getBoundingClientRect().height || popup.getBoundingClientRect().height)/(popupFactor*live);
-      const height=popupHeightRef.current*popupFactor;
+      let height=Math.min(popupHeightRef.current*popupFactor,maxHeight);
       const gap=POPUP_GAP*factor;
       let direction=sideRef.current.side || placementRef.current?.direction || directionRef.current;
       if(!placementRef.current) {
@@ -150,13 +161,27 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         factor,direction==='above',height,cardWidth,(placementRef.current?.offsetX || 0)+(fittedX-popupX)/(factor*live));
       if(badge) {Object.assign(badge.style,aligned(geometry.icon));badge.style.visibility='visible';}
       icon.style.visibility='visible';icon.dataset.popupDirection=direction;
+      const iconY=slot.top+slot.height*geometry.icon.y/100+geometry.icon.dy*live;
+      const pageTop=paper?.top ?? slot.top,pageBottom=paper?.bottom ?? slot.bottom;
+      const roomAbove=Math.max(0,(iconY-pageTop-4)/live-gap),roomBelow=Math.max(0,(pageBottom-iconY-iconSize*live-4)/live-gap);
+      const cardAbove=direction==='above'?roomAbove>=Math.min(height,90*popupFactor) || roomAbove>=roomBelow:roomBelow<Math.min(height,90*popupFactor) && roomAbove>roomBelow;
+      height=Math.min(height,cardAbove?roomAbove:roomBelow);
+      popup.style.maxHeight=sized(height);popup.style.setProperty('--highlight-popup-height',sized(height));
+      geometry.popup.dy=geometry.icon.dy+(cardAbove?-gap-height:iconSize+gap);
       Object.assign(popup.style,aligned(geometry.popup));
       popup.style.visibility=showPopup?'visible':'hidden';popup.dataset.popupDirection=direction;
       const bridge=bridgeRef.current;
       if(bridge) {
-        Object.assign(bridge.style,aligned(geometry.bridge));
-        bridge.style.width=sized(geometry.bridge.width);bridge.style.height=sized(geometry.bridge.height);
-        bridge.style.clipPath=geometry.bridge.clipPath;
+        const iconX=slot.left+slot.width*geometry.icon.x/100+geometry.icon.dx*live;
+        const cardX=slot.left+slot.width*geometry.popup.x/100+geometry.popup.dx*live;
+        const left=Math.min(iconX,cardX),right=Math.max(iconX+iconSize*live,cardX+cardWidth*live);
+        const top=cardAbove?iconY-gap*live:iconY+iconSize*live;
+        bridge.style.left=`${left-slot.left}px`;bridge.style.top=`${top-slot.top-1}px`;
+        bridge.style.width=`${right-left}px`;bridge.style.height=`${gap*live+2}px`;
+        const upper=cardAbove?{left:cardX,width:cardWidth*live}:{left:iconX,width:iconSize*live};
+        const lower=cardAbove?{left:iconX,width:iconSize*live}:{left:cardX,width:cardWidth*live};
+        const percent=(x:number)=>(x-left)/(right-left)*100;
+        bridge.style.clipPath=`polygon(${percent(upper.left)}% 0%,${percent(upper.left+upper.width)}% 0%,${percent(lower.left+lower.width)}% 100%,${percent(lower.left)}% 100%)`;
         bridge.style.visibility=showPopup?'visible':'hidden';
       }
     };
@@ -224,8 +249,17 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         style={{visibility: 'hidden', boxSizing:'border-box', flexShrink: 0, transform: 'none', zoom: 1 }} title="Xem/Sửa ghi chú"
         onMouseEnter={()=>{setHovered(true);onEnter();}}
         onMouseDown={e => e.stopPropagation()}
-        onClick={e => { e.stopPropagation(); onEdit(); }}
-        onDoubleClick={e => { e.stopPropagation(); e.preventDefault(); onEdit(); }}
+        onClick={e => {
+          e.stopPropagation();if(e.detail===2)return;
+          if(toolbarOpen){moveSide();return;}
+          if(clickTimer.current)clearTimeout(clickTimer.current);
+          clickTimer.current=setTimeout(()=>{clickTimer.current=null;onEdit();},240);
+        }}
+        onDoubleClick={e => {
+          e.stopPropagation();e.preventDefault();
+          if(clickTimer.current)clearTimeout(clickTimer.current);clickTimer.current=null;
+          if(!toolbarOpen)moveSide();
+        }}
         onContextMenu={e => { e.stopPropagation(); e.preventDefault(); onEdit(); }}>
         {hovered ? <ChevronDown size={ICON_GLYPH_SIZE}/> : <MessageSquare size={ICON_GLYPH_SIZE} className="fill-neutral-950 stroke-neutral-950"/>}
       </button>

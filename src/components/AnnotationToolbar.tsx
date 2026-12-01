@@ -25,13 +25,17 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
     useLayoutEffect(() => {
       const toolbar = toolbarRef.current;
       const scope = scopeId ? document.getElementById(scopeId)?.closest('[data-page-container="true"]') || document : document;
-      const anchors = (anchorIds || [anchorId]).map(id => scope.querySelector<HTMLElement>(`#${CSS.escape(id)}`)).filter((el): el is HTMLElement => !!el);
-      const anchor = anchors[0];
+      let anchors = (anchorIds || [anchorId]).map(id => scope.querySelector<HTMLElement>(`#${CSS.escape(id)}`)).filter((el): el is HTMLElement => !!el);
+      let anchor = anchors[0];
       if (!toolbar || !anchor) return;
       let frame = 0;
       const position = () => {
         if(frame) cancelAnimationFrame(frame);
         frame = 0;
+        if(anchors.some(el=>!el.isConnected)) {
+          anchors=(anchorIds || [anchorId]).map(id=>document.getElementById(id)).filter((el):el is HTMLElement=>!!el);
+          if(!anchors.length){toolbar.style.visibility='hidden';return;}anchor=anchors[0];
+        }
         const rects = anchors.map(el => el.getBoundingClientRect());
         const bounds = { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
         const viewport = anchor.closest('.pdf-viewport-container')?.getBoundingClientRect();
@@ -96,6 +100,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       viewport?.addEventListener('pdf-zoom-end', position);
       viewport?.addEventListener('pdf-zoom-frame', position);
       viewport?.addEventListener('pdf-viewport-pan', update);
+      window.addEventListener('annotation-geometry-change', position);
       window.addEventListener('scroll', update, true);
       window.addEventListener('resize', update);
       position();
@@ -107,6 +112,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         viewport?.removeEventListener('pdf-viewport-pan', update);
         resize.disconnect();
         mutation.disconnect();
+        window.removeEventListener('annotation-geometry-change', position);
         window.removeEventListener('scroll', update, true);
         window.removeEventListener('resize', update);
       };
