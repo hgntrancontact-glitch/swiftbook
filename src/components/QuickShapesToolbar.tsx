@@ -94,7 +94,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
       {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#000'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5.64 18.36a9 9 0 1 0-2.64-6.36M.9 9.9 3 12l2.1-2.1"/>
-          <text x="12" y="12" textAnchor="middle" dominantBaseline="central" fill="currentColor" stroke="none" fontSize="7" fontWeight="500" fontFamily="inherit">{state.temporaryDuration}s</text>
+          <text x="12" y="12" textAnchor="middle" dominantBaseline="central" fill="currentColor" stroke="none" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text>
         </svg>
       </button>}
       <span className="drawing-tools-divider"/>
