@@ -3306,7 +3306,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
         // Priority layering: earlier created element overlays later created ones; interacting block stays on top
         const itemZIndex = isSelected && isGesturing
           ? 9999
-          : editingTextId === item.id || isSelected
+          : editingTextId === item.id
           ? 8000
           : 50 + (itemCreatedAt % 500);
 

@@ -16,11 +16,12 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   constrainToPage?: boolean;
   scaleWithPage?: boolean;
   uiScale?: number;
+  offsetX?: number;
 }
 
 // Tool UI lives in screen coordinates; the annotation remains in page coordinates.
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
-  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, children, className, style, ...props }, forwardedRef) => {
+  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     useLayoutEffect(() => {
       const toolbar = toolbarRef.current;
@@ -77,9 +78,10 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         const size = toolbar.getBoundingClientRect();
         const placement = placeAnnotationToolbar(bounds, { width: size.width / scale, height: size.height / scale },
           limits, scale, preferredAbove, preserveAnchorGap, align, fitAnchorEdges);
-        toolbar.style.left = `${snapUiPixel(placement.left,dpr)/scale}px`;
+        toolbar.style.left = `${snapUiPixel(Math.max(limits.left,Math.min(limits.right-size.width,placement.left+offsetX*scale)),dpr)/scale}px`;
         toolbar.style.top = `${snapUiPixel(placement.top,dpr)/scale}px`;
         toolbar.style.visibility = bounds.bottom <= topLimit || bounds.top >= bottomLimit || bounds.right <= Math.max(0, viewport?.left || 0) || bounds.left >= Math.min(window.innerWidth, viewport?.right || window.innerWidth) ? 'hidden' : 'visible';
+        window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId}}));
       };
       const schedule = () => { if (!frame) frame = requestAnimationFrame(position); };
       const update = schedule;
@@ -116,7 +118,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         window.removeEventListener('scroll', update, true);
         window.removeEventListener('resize', update);
       };
-    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale]);
+    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale, offsetX]);
 
     return createPortal(
       <div {...props} ref={node => {

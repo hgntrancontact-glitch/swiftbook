@@ -64,9 +64,11 @@ test('Shift selects mixed types inside one gold frame and moves them together wi
     const frame=h.doc.querySelector<HTMLElement>('[data-annotation-group-frame]')!;
     assert.ok(frame.style.border.includes('rgb(245, 196, 26)'));
     await h.pointer(h.element('b'),'pointerdown',120,120);
+    assert.ok(h.doc.querySelector('[data-annotation-operating]'));
     await h.pointer(h.dom.window,'pointermove',140,150);await h.flush();
     await h.pointer(h.dom.window,'pointerup',140,150);
     const doc=h.model.doc;
+    assert.equal(h.doc.querySelector('[data-annotation-operating]'),null);
     assert.equal(doc.boxes[0].x,12);assert.equal(doc.textNotes[0].x,42);assert.equal(doc.freeTexts[0].x,12);
     assert.equal(doc.drawings[0].points[0].x,12);assert.equal(doc.highlights[0].rects[0].x,10);
     assert.equal(doc.textNotes[0].text,'Dòng một\nDòng hai');assert.equal(doc.pastStates.length,1);

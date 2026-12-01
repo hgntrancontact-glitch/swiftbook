@@ -45,16 +45,15 @@ export function QuickShapesPanel(props:Props) {
   const state=useQuickShapes();return state?<Panel {...props} state={state}/>:null;
 }
 function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<ReturnType<typeof useQuickShapes>>}) {
-  const [popover,setPopover]=useState<'size'|'color'|'timer'|QuickShapeTool|null>(null);
+  const [popover,setPopover]=useState<'size'|'color'|'timer'|null>(null);
   const root=useRef<HTMLDivElement>(null);
-  const shapeButtons=useRef<Record<string,HTMLButtonElement|null>>({});
   const timerButton=useRef<HTMLButtonElement>(null),timerMenu=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
-    if(popover!=='timer' && !popover?.startsWith('quick_'))return;
+    if(popover!=='timer')return;
     const position=()=>{
-      const button=(popover==='timer'?timerButton.current:shapeButtons.current[popover!])?.getBoundingClientRect(),menu=timerMenu.current;
+      const button=timerButton.current?.getBoundingClientRect(),menu=timerMenu.current;
       if(!button || !menu)return;
-      const r=menu.getBoundingClientRect(),gap=10;
+      const r=menu.getBoundingClientRect(),gap=14;
       menu.style.left=`${Math.max(8,Math.min(window.innerWidth-r.width-8,button.left))}px`;
       menu.style.top=`${Math.max(8,Math.min(window.innerHeight-r.height-8,button.bottom+gap+r.height<=window.innerHeight-8?button.bottom+gap:button.top-r.height-gap))}px`;
     };
@@ -62,7 +61,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
     return()=>{window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);};
   },[popover]);
   useEffect(()=>{
-    if(isQuickShapeTool(activeTool) && activeTool!=='quick_eraser') {state.setGroup('quick');state.setOpen(true);state.setLastTool(activeTool);}
+    if(isQuickShapeTool(activeTool) && activeTool!=='quick_eraser') {state.setLineModes(old=>old[activeTool]==='straight'?old:{...old,[activeTool]:'straight'});state.setGroup('quick');state.setOpen(true);state.setLastTool(activeTool);}
     else if(pens.some(p=>p.tool===activeTool)) {state.setGroup('draw');state.setOpen(true);state.setLastDrawTool(activeTool);state.setSelection(null);}
     else if(activeTool==='eraser' || activeTool==='quick_eraser')state.setOpen(true);
     else {state.setOpen(false);setPopover(null);}
@@ -82,16 +81,17 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
     <div className="drawing-tools-row">
       {state.group==='quick'?shapes.map(({tool,label,icon:Icon,temporary},index)=><React.Fragment key={tool}>
         {index===3 && <span className="drawing-tools-divider"/>}
-        <span className="drawing-shape-choice"><button type="button" className="drawing-tool-button" data-active={activeTool===tool} data-temporary={temporary || undefined} style={{color:'#000'}}
-          title={temporary?label.replace('3 giây',state.temporaryDuration===0?'0s tan biến':`${state.temporaryDuration} giây`):label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}><ShapeToolIcon icon={Icon} temporary={temporary} curved={state.lineModes[tool]==='curved' && !tool.includes('rectangle')}/></button>
-        {!tool.includes('rectangle') && <button ref={el=>{shapeButtons.current[tool]=el;}} type="button" className="drawing-shape-chevron" aria-label={`Kiểu đường ${label}`} aria-expanded={popover===tool} onClick={()=>setPopover(popover===tool?null:tool)}><ChevronDown size={10}/></button>}
-        {popover===tool && createPortal(<div ref={timerMenu} data-quick-shape-ui className="drawing-settings-popover drawing-line-mode" role="menu" style={{position:'fixed',bottom:'auto',right:'auto',marginBottom:0,zIndex:100001,width:160}}>{(['straight','curved'] as const).map(mode=><button key={mode} type="button" role="menuitemradio" aria-checked={(state.lineModes[tool] || 'straight')===mode} className="block w-full text-left p-2 rounded hover:bg-neutral-100" onClick={()=>{state.setLineModes(old=>({...old,[tool]:mode}));choose(tool);}}>{mode==='straight'?'Đường thẳng':'Đường cong'}</button>)}</div>,document.body)}
-        </span>
+        <button type="button" className="drawing-tool-button drawing-shape-choice" data-line-mode={!tool.includes('rectangle')?(state.lineModes[tool] || 'straight'):undefined} data-active={activeTool===tool} data-temporary={temporary || undefined} style={{color:'#000'}}
+          title={temporary?label.replace('3 giây',state.temporaryDuration===0?'0s tan biến':`${state.temporaryDuration} giây`):label} aria-label={label} aria-pressed={activeTool===tool}
+          onClick={()=>{if(!tool.includes('rectangle'))state.setLineModes(old=>({...old,[tool]:activeTool===tool && old[tool]!=='curved'?'curved':'straight'}));choose(tool);}}>
+          <ShapeToolIcon icon={Icon} temporary={temporary} curved={state.lineModes[tool]==='curved' && !tool.includes('rectangle')}/>
+          {!tool.includes('rectangle') && <ChevronDown size={9} className="drawing-shape-chevron"/>}
+        </button>
       </React.Fragment>):pens.map(({tool,label,icon:Icon,smart})=><button key={tool} type="button" className="drawing-tool-button drawing-pen-button"
         data-active={activeTool===tool} title={label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}>
         <Icon size={24} strokeWidth={1.8}/>{smart && <Sparkles size={10} className="drawing-smart-sparkles"/>}
       </button>)}
-      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'inherit'}} title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.4M3 6v5h5M12 7v5l4 1.5"/></svg></button>}
+      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#d9b84f'}} title="Thời gian hình tạm" aria-label="Thời gian hình tạm" aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.6 7.4M3 6v5h5M12 7v5l4 1.5"/></svg></button>}
       <span className="drawing-tools-divider"/>
       <div data-shared-drawing-controls className="drawing-shared-controls">
         <button type="button" className="drawing-tool-button drawing-control" data-active={activeTool==='eraser'} title="Xóa nét vẽ và hình" aria-label="Xóa nét vẽ và hình" onClick={()=>choose('eraser')}><Eraser size={24} strokeWidth={1.8}/></button>

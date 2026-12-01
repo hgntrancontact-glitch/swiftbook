@@ -13,7 +13,7 @@ export function quickPoints(kind:QuickShapeKind,start:DrawingPoint,end:DrawingPo
   if(shift) last.y=start.y;
   return [{...start},{x:(start.x+last.x)/2-(curved?(last.y-start.y)*.2:0),y:(start.y+last.y)/2+(curved?(last.x-start.x)*.2:0)},last];
 }
-export function quickGeometry(stroke:Pick<DrawingStroke,'points'|'quickShape'|'size'|'referenceScale'>,width:number,height:number,scale:number) {
+export function quickGeometry(stroke:Pick<DrawingStroke,'points'|'quickShape'|'size'|'referenceScale'|'quickPath'>,width:number,height:number,scale:number) {
   const px=(p:DrawingPoint)=>({x:p.x/100*width,y:p.y/100*height});
   const start=px(stroke.points[0]),end=px(stroke.points[stroke.points.length-1]);
   const unit=scale/(stroke.referenceScale || 1),lineWidth=stroke.size*unit;
@@ -26,14 +26,16 @@ export function quickGeometry(stroke:Pick<DrawingStroke,'points'|'quickShape'|'s
   const mid=px(stroke.points[1] || {x:(stroke.points[0].x+stroke.points.at(-1)!.x)/2,y:(stroke.points[0].y+stroke.points.at(-1)!.y)/2});
   // The middle handle lies ON the curve, rather than on an invisible control point.
   const control={x:2*mid.x-(start.x+end.x)/2,y:2*mid.y-(start.y+end.y)/2};
-  let dx=end.x-control.x,dy=end.y-control.y;
+  const samples=stroke.quickPath==='freehand'?stroke.points.map(px):undefined;
+  const previous=samples?.slice(0,-1).reverse().find(p=>Math.hypot(p.x-end.x,p.y-end.y)>.01);
+  let dx=end.x-(previous?.x ?? control.x),dy=end.y-(previous?.y ?? control.y);
   if(Math.hypot(dx,dy)<1e-6) {dx=end.x-start.x;dy=end.y-start.y;}
   const length=Math.max(12*unit,lineWidth*3),angle=Math.atan2(dy,dx);
   const arrow=stroke.quickShape==='arrow' && Math.hypot(dx,dy)>1e-6?[{x:end.x-length*Math.cos(angle-Math.PI/6),y:end.y-length*Math.sin(angle-Math.PI/6)},end,
     {x:end.x-length*Math.cos(angle+Math.PI/6),y:end.y-length*Math.sin(angle+Math.PI/6)}]:[];
   const head=arrow.length?` M ${arrow[0].x} ${arrow[0].y} L ${end.x} ${end.y} L ${arrow[2].x} ${arrow[2].y}`:'';
-  const shaft=`M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
-  return {start,end,control,arrow,lineWidth,unit,path:shaft+head,shaft,head};
+  const shaft=samples?samples.map((p,i)=>`${i?'L':'M'} ${p.x} ${p.y}`).join(' '):`M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
+  return {start,end,control:samples?null:control,samples,arrow,lineWidth,unit,path:shaft+head,shaft,head};
 }
 export function quickHandles(stroke:Pick<DrawingStroke,'points'|'quickShape'>):DrawingPoint[] {
   if(stroke.quickShape!=='rectangle') return stroke.points;
@@ -42,6 +44,10 @@ export function quickHandles(stroke:Pick<DrawingStroke,'points'|'quickShape'>):D
 }
 export function moveQuickHandle(stroke:DrawingStroke,index:number,point:DrawingPoint):DrawingPoint[] {
   if(stroke.quickShape!=='rectangle') {
+    if(stroke.quickPath==='freehand') {
+      const dx=point.x-stroke.points[index].x,dy=point.y-stroke.points[index].y,last=stroke.points.length-1;
+      return stroke.points.map((p,i)=>{const weight=index===0?1-i/last:i/last;return {x:p.x+dx*weight,y:p.y+dy*weight};});
+    }
     if(index===1)return stroke.points.map((p,i)=>i===index?point:p);
     const dx=point.x-stroke.points[index].x,dy=point.y-stroke.points[index].y;
     // Keep the opposite endpoint pinned. Moving the midpoint by half the
@@ -63,6 +69,7 @@ export function hitQuickShape(stroke:DrawingStroke,point:DrawingPoint,width:numb
     const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy || 1)));
     return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)<=radius+g.lineWidth/2;
   };
+  if(g.samples) return g.samples.slice(1).some((b,i)=>distance(g.samples![i],b)) || g.arrow.slice(1).some((b,i)=>distance(g.arrow[i],b));
   if(!g.control) {
     const [a,b]=[g.start,g.end],corners=[a,{x:b.x,y:a.y},b,{x:a.x,y:b.y},a];
     return corners.slice(1).some((b,i)=>distance(corners[i],b));
@@ -79,7 +86,8 @@ export function drawQuickShape(ctx:CanvasRenderingContext2D,stroke:DrawingStroke
   const g=quickGeometry(stroke,width,height,scale);
   ctx.lineWidth=g.lineWidth;ctx.setLineDash(stroke.dashStyle==='dashed'?[6*g.unit,4*g.unit]:[]);
   ctx.beginPath();ctx.moveTo(g.start.x,g.start.y);
-  if(g.control) ctx.quadraticCurveTo(g.control.x,g.control.y,g.end.x,g.end.y);
+  if(g.samples)g.samples.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));
+  else if(g.control) ctx.quadraticCurveTo(g.control.x,g.control.y,g.end.x,g.end.y);
   else {ctx.lineTo(g.end.x,g.start.y);ctx.lineTo(g.end.x,g.end.y);ctx.lineTo(g.start.x,g.end.y);ctx.closePath();}
   ctx.stroke();
   if(g.arrow.length) {
@@ -91,7 +99,7 @@ export function drawQuickShape(ctx:CanvasRenderingContext2D,stroke:DrawingStroke
 export function fitQuickShape(stroke:DrawingStroke,width:number,height:number,scale:number):DrawingStroke {
   let result=stroke;
   for(let pass=0;pass<3;pass++) {
-    const g=quickGeometry(result,width,height,scale),points=[g.start,g.end,...g.arrow];
+    const g=quickGeometry(result,width,height,scale),points=[g.start,g.end,...g.arrow,...(g.samples || [])];
     if(g.control)for(let i=1;i<48;i++){const t=i/48,u=1-t;points.push({x:u*u*g.start.x+2*u*t*g.control.x+t*t*g.end.x,y:u*u*g.start.y+2*u*t*g.control.y+t*t*g.end.y});}
     const pad=g.lineWidth/2,left=Math.min(...points.map(p=>p.x))-pad,right=Math.max(...points.map(p=>p.x))+pad;
     const top=Math.min(...points.map(p=>p.y))-pad,bottom=Math.max(...points.map(p=>p.y))+pad;

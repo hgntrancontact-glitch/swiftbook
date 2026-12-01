@@ -24,6 +24,10 @@ export interface HighlightAnnotation {
   noteSide?: 'above' | 'below';
   /** User-adjusted UI sizes; independent of selection geometry and PDF zoom. */
   notePopupScale?: number;
+  /** Position in page percent; dimensions in popup UI units at 100%. */
+  notePopupLayout?: {x:number;y:number;width:number;height:number};
+  notePopupControlsOpen?: boolean;
+  toolbarControlsOpen?: boolean;
   toolbarScale?: number;
   createdAt: number;
 }
@@ -117,6 +121,7 @@ export type QuickShapeTool = 'quick_arrow' | 'quick_line' | 'quick_rectangle' | 
 
 export interface DrawingStroke {
   quickShape?: QuickShapeKind;
+  quickPath?: 'freehand';
   dashStyle?: 'solid' | 'dashed';
   /** Page scale when pixel-sized properties were created; absent legacy values use page units. */
   referenceScale?: number;

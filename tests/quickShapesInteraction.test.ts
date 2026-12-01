@@ -281,7 +281,7 @@ test('all tool buttons share height and main icon size/weight in both panels, wi
         const css=h.dom.window.getComputedStyle(button);
         assert.equal(css.height,'34px');
         const svg=button.querySelector('svg')!;
-        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':'24');
+        assert.equal(svg.getAttribute('height'),button.classList.contains('drawing-px-control') || button.classList.contains('drawing-color-control')?'12':button.getAttribute('aria-label')==='Thời gian hình tạm'?'22':'24');
         assert.equal(svg.getAttribute('stroke-width') || svg.querySelector('path')!.getAttribute('stroke-width'),'1.8');
       }
       assert.equal(h.dom.window.getComputedStyle(doc.querySelector('.drawing-px-control')!).fontSize,'14px');
@@ -471,25 +471,39 @@ test('Selection mode delegates quick-shape handles to their endpoint editor rath
   }
 });
 
-test('four line variants retain independent straight/curved choices without changing the timer',async()=>{
- const h=await harness('quick_arrow');try {
-  const tools=['quick_arrow','quick_line','quick_arrow_temporary','quick_line_temporary'] as const;
-  const labels=['Mũi tên','Đường Line','Mũi tên tạm — mất sau 3 giây','Line tạm — mất sau 3 giây'];
+test('four line variants toggle directly and trace the pointer without changing the timer',async()=>{
+ const h=await harness('select');try {
+  await h.click('Mũi tên, Line và khung');await act(async()=>h.model.setTool('select'));
   await act(async()=>h.model.state.setTemporaryDuration(7));
-  for(let i=0;i<tools.length;i++) {
-   await h.click(`Kiểu đường ${labels[i]}`);
-   const option=[...h.dom.window.document.querySelectorAll('[role="menuitemradio"]')].find(e=>e.textContent==='Đường cong')!;
-   await act(async()=>option.dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
-   assert.equal(h.model.tool,tools[i]);assert.equal(h.model.state.temporaryDuration,7);
-   await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',400,200);
-   const shape=i<2?h.model.shapes.at(-1)!:h.model.state.temporary.at(-1)!;
-   assert.ok(shape.points[1].y>shape.points[0].y);
-   assert.equal(h.model.state.lineModes[tools[i]],'curved');
+  for(const [tool,label] of [['quick_arrow','Mũi tên'],['quick_line','Đường Line'],['quick_arrow_temporary','Mũi tên tạm — mất sau 3 giây'],['quick_line_temporary','Line tạm — mất sau 3 giây']] as const) {
+   if(!h.model.state.open)await h.click('Mũi tên, Line và khung');
+   if(h.model.tool===tool)await act(async()=>h.model.setTool('select'));
+   if(!h.model.state.open)await h.click('Mũi tên, Line và khung');
+   await h.click(label);
+   // The launcher can have activated the same arrow already; explicitly select straight first.
+   if(h.model.state.lineModes[tool]==='curved')await h.click(label);
+   assert.equal(h.model.state.lineModes[tool],'straight');
+   await h.click(label);assert.equal(h.model.state.lineModes[tool],'curved');assert.equal(h.dom.window.document.querySelector('[role="menu"]'),null);
+   await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',160,120);await h.pointer(h.svg(),'pointermove',230,300);await h.pointer(h.svg(),'pointerup',400,220);
+   const shape=tool.endsWith('_temporary')?h.model.state.temporary.at(-1)!:h.model.shapes.at(-1)!;
+   assert.equal(shape.quickPath,'freehand');assert.deepEqual(shape.points,[{x:10,y:25},{x:16,y:15},{x:23,y:37.5},{x:40,y:27.500000000000004}]);
+   const path=h.svg().querySelector(`[data-annotation-id="${shape.id}"] > g > path`)!.getAttribute('d')!;
+   assert.ok(path.includes('L 160 120'));assert.ok(!path.includes('Q'));
+   const before=JSON.stringify(shape.points);await h.click(label);assert.equal(h.model.state.lineModes[tool],'straight');assert.equal(JSON.stringify(shape.points),before);
+   assert.equal(h.model.state.temporaryDuration,7);
   }
-  await h.click('Kiểu đường Mũi tên');
-  const option=[...h.dom.window.document.querySelectorAll('[role="menuitemradio"]')].find(e=>e.textContent==='Đường thẳng')!;
-  await act(async()=>option.dispatchEvent(new h.dom.window.MouseEvent('click',{bubbles:true})));
-  assert.equal(h.model.state.lineModes.quick_arrow,'straight');assert.equal(h.model.state.lineModes.quick_line,'curved');
-  assert.equal(h.model.state.temporaryDuration,7);
+ } finally {await h.dispose();}
+});
+
+test('coincident curve endpoints expose one dot until the endpoints separate',async()=>{
+ const h=await harness('quick_arrow');try {
+  await act(async()=>h.model.state.setLineModes({quick_arrow:'curved'}));
+  await h.pointer(h.svg(),'pointerdown',100,200);await h.pointer(h.svg(),'pointermove',150,100);await h.pointer(h.svg(),'pointermove',300,300);await h.pointer(h.svg(),'pointerup',100,200);
+  assert.equal(h.model.shapes.length,1);
+  await h.pointer(h.svg(),'pointerdown',900,700);await h.pointer(h.svg(),'pointerup',900,700);
+  await h.pointer(h.svg().querySelector('path[stroke="transparent"]')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',100,200);
+  assert.equal(h.svg().querySelectorAll('circle').length,1);
+  await h.pointer(h.svg().querySelector('circle')!,'pointerdown',100,200);await h.pointer(h.svg(),'pointerup',80,200);
+  assert.equal(h.svg().querySelectorAll('circle').length,2);assert.deepEqual(h.model.shapes[0].points.at(-1),{x:10,y:25});
  } finally {await h.dispose();}
 });

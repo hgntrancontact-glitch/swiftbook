@@ -472,9 +472,10 @@ body[data-annotation-mixed] .highlight-popup-toolbar,
 body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !important;}
 
 :is(.annotation-group-toolbar,.box-floating-toolbar,.unified-group-toolbar,[data-drawing-tools-panel]) .lucide-copy {color:#4b5563;}
-.drawing-shape-choice {position:relative;display:flex;align-items:center;}
-.drawing-shape-chevron {border:0;background:transparent;color:inherit;padding:2px;opacity:0;cursor:pointer;}
-.drawing-shape-choice:hover .drawing-shape-chevron,.drawing-shape-chevron:focus-visible {opacity:1;}
-.annotation-member-marker {position:fixed;pointer-events:none;border:1px dashed #f5c41a;background:#f5c41a12;z-index:88999;}
+.drawing-shape-choice {position:relative;}
+.drawing-shape-chevron {position:absolute;right:-1px;bottom:2px;color:inherit;opacity:0;pointer-events:none;}
+.drawing-shape-choice:hover .drawing-shape-chevron {opacity:1;}
+.annotation-member-marker {position:fixed;pointer-events:none;border:1px solid #f5c41a;background:transparent;z-index:88999;}
 
-.drawing-line-mode button[aria-checked="true"] {background:#fdebc2;}
+
+[data-annotation-operating] {z-index:2147480000 !important;}

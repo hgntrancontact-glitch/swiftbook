@@ -295,8 +295,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   },[selectedStrokeId,strokes,scale]);
   const isStrokeElevated = (strokeId: string) => {
     if (draggingStrokeId === strokeId || resizingStrokeId === strokeId) return true;
-    if (selectedIds && selectedIds.includes(strokeId)) return true;
-    if (selectedStrokeId === strokeId) return true;
+
     return false;
   };
 

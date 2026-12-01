@@ -1,3 +1,4 @@
+import {Maximize2} from 'lucide-react';
 import {PanelSizeControls} from './PanelSizeControls';
 import {noteSizeMultiplier} from '../utils/stickyNoteGeometry';
 import { HighlightNoteText } from './HighlightNoteText';
@@ -133,7 +134,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       const target = event.target as Node;
       const overlay = [...document.querySelectorAll<HTMLElement>('[data-highlight-note-overlay]')]
         .find(el => el.dataset.highlightNoteOverlay === hoveredNoteHlId && el.dataset.highlightNoteOwner === previewOwner);
-      if (overlay?.contains(target)) return;
+      if (overlay?.contains(target) || overlay?.hasAttribute('data-highlight-note-interacting')) return;
       setHoveredNoteHlId(null);
     };
     window.addEventListener('mousemove', onMove, { passive: true });
@@ -208,9 +209,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             onMouseDown={(e) => {
               e.stopPropagation();
               focusHighlight(hl.id);
-              if (e.button === 0 && onSelect) {
-                if(!e.shiftKey)onSelect(hl.id, false);
-              }
+              if(e.button===0 && !e.shiftKey){setActiveHighlightId(hl.id);onSelect?.(hl.id,false);}
             }}
             onDoubleClick={(e) => {
               e.stopPropagation();
@@ -225,7 +224,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               setActiveHighlightId(activeHighlightId === hl.id ? null : hl.id);
             }}
             onClick={(e) => {
-              e.stopPropagation();
+              e.stopPropagation();if(!e.shiftKey){focusHighlight(hl.id);setActiveHighlightId(hl.id);}
             }}
             title={
               hl.note
@@ -240,19 +239,19 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 bottomAnchorId={`${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-${anchors.below}`}
                 side={hl.noteSide}
                 popupScale={noteSizeMultiplier(hl.notePopupScale)}
+                layout={hl.notePopupLayout} onLayoutChange={notePopupLayout=>onUpdateHighlight?.(hl.id,{notePopupLayout},true)}
                 onSideChange={side=>onUpdateHighlight?.(hl.id,{noteSide:side},true)}
                 scopeId={elevatedContainerId || `elevated-annotation-container-${pageNumber}`}
                 owner={previewOwner} highlightId={hl.id} mode={previewMode}
-                showPopup={hoveredNoteHlId === hl.id && activeHighlightId !== hl.id}
-                onEnter={() => { if (activeHighlightId !== hl.id) openNotePreview(hl.id); }}
+                showPopup={hoveredNoteHlId === hl.id}
+                onEnter={() => openNotePreview(hl.id)}
                 onLeave={() => {
                   if (previewMode === 'auto' && !isPinching()) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
                 }}
                 toolbarOpen={activeHighlightId===hl.id}
                 onEdit={() => {
                   focusHighlight(hl.id);
-                  closeNotePreview();
-                  setActiveHighlightId(activeHighlightId === hl.id ? null : hl.id);
+                  setActiveHighlightId(hl.id);
                 }}
               >
                 {/* Quick note hover tooltip preview */}
@@ -267,10 +266,11 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                     <div className={`rounded-xl p-2.5 border flex flex-col min-h-0 ${previewMode === 'transparent' ? 'text-neutral-950 border-neutral-700/30 shadow-md' : 'bg-neutral-900 text-white border-neutral-700/60 shadow-2xl'}`}
                       style={{padding:'calc(10px * var(--highlight-ui-scale, 1))',borderWidth:'calc(1px * var(--highlight-ui-scale, 1))',borderRadius:'calc(12px * var(--highlight-ui-scale, 1))',...(previewMode === 'transparent' ? { backgroundColor: 'rgba(255,255,255,0.16)' } : {})}}>
 
-                    <div data-highlight-note-header className="flex items-center gap-1.5 shrink-0 font-bold text-[#f5c41a] text-[11px] mb-1 pb-1 border-b border-neutral-800 pointer-events-auto"
+                    <div data-highlight-note-header className="cursor-move flex items-center gap-1.5 shrink-0 font-bold text-[#f5c41a] text-[11px] mb-1 pb-1 border-b border-neutral-800 pointer-events-auto"
                       style={{fontSize:'calc(11px * var(--highlight-ui-scale, 1))',gap:'calc(6px * var(--highlight-ui-scale, 1))',marginBottom:'calc(4px * var(--highlight-ui-scale, 1))',paddingBottom:'calc(4px * var(--highlight-ui-scale, 1))',borderBottomWidth:'calc(1px * var(--highlight-ui-scale, 1))'}}>
                       <MessageSquare size={11} className="fill-[#f5c41a]" style={{width:"1em",height:"1em"}} />
                       <span className={previewMode === 'transparent' ? 'text-neutral-950' : ''}>Ghi chú</span>
+                      <button type="button" aria-label="Mở toolbar Highlight" title="Mở toolbar Highlight" className="p-0.5 rounded hover:bg-neutral-500/20" onClick={event=>{event.stopPropagation();setActiveHighlightId(hl.id);}}><Maximize2 size={12}/></button>
                       <button type="button" className="ml-auto p-0.5 rounded hover:bg-neutral-500/20 pointer-events-auto"
                         style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} data-highlight-note-mode="true"
                         title={previewMode === 'auto' ? 'Ghim hiển thị — giữ ghi chú khi rê chuột ra ngoài' : previewMode === 'pinned' ? 'Ghim trong suốt — nhìn nội dung PDF phía dưới' : 'Tự thu gọn — thu gọn khi rê chuột ra ngoài'}
@@ -292,7 +292,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                     </div>
                     </div>
                     <div className="flex justify-end mt-1 shrink-0" style={{marginTop:'calc(4px * var(--highlight-ui-scale, 1))'}}>
-                      <PanelSizeControls value={noteSizeMultiplier(hl.notePopupScale)} label="popup ghi chú"
+                      <PanelSizeControls open={hl.notePopupControlsOpen ?? true} onOpenChange={notePopupControlsOpen=>onUpdateHighlight?.(hl.id,{notePopupControlsOpen},true)} value={noteSizeMultiplier(hl.notePopupScale)} label="popup ghi chú"
                         onChange={notePopupScale=>onUpdateHighlight?.(hl.id,{notePopupScale},true)}/>
                     </div>
                     </div>
@@ -305,11 +305,11 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
         {/* Note & Color Popover Toolbar when Double-Clicked or Right-Clicked */}
         {activeHighlightId === hl.id && hl.rects.length > 0 && (
-          <AnnotationToolbar
+          <AnnotationToolbar data-highlight-toolbar={hl.id}
             anchorId={`${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-0`}
             anchorIds={hl.rects.map((_, i) => `${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-${i}`)}
             scopeId={elevatedContainerId || `elevated-annotation-container-${pageNumber}`}
-            preserveAnchorGap
+            preserveAnchorGap offsetX={-24}
             align="left"
             preferredAbove={false}
             scaleWithPage
@@ -420,7 +420,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               </div>
             )}
             <div className="flex justify-end mt-2">
-              <PanelSizeControls value={noteSizeMultiplier(hl.toolbarScale)} label="toolbar Highlight"
+              <PanelSizeControls open={hl.toolbarControlsOpen ?? true} onOpenChange={toolbarControlsOpen=>onUpdateHighlight?.(hl.id,{toolbarControlsOpen},true)} value={noteSizeMultiplier(hl.toolbarScale)} label="toolbar Highlight"
                 onChange={toolbarScale=>onUpdateHighlight?.(hl.id,{toolbarScale},true)}/>
             </div>
           </AnnotationToolbar>

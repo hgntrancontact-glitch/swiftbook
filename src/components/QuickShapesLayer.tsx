@@ -25,7 +25,7 @@ function TimedShapeGroup({shape,children}:{shape:DrawingStroke;children:React.Re
 export function QuickShapesLayer(props:Props) {
   const state=useQuickShapes();return state?<QuickShapePage {...props} state={state}/>:null;
 }
-type Interaction={mode:'create'|'move'|'handle'|'erase';pointer:number;start:DrawingPoint;last:DrawingPoint;shape?:DrawingStroke;handle?:number;temporary?:boolean;dirty:boolean};
+type Interaction={mode:'create'|'move'|'handle'|'erase';pointer:number;start:DrawingPoint;last:DrawingPoint;shape?:DrawingStroke;handle?:number;temporary?:boolean;curved?:boolean;samples?:DrawingPoint[];dirty:boolean};
 function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,activeTool,drawings,onAddStroke,onUpdateStroke,onDeleteStroke,onClearSelection,selectedIds,onSelect,state}:Props & {state:NonNullable<ReturnType<typeof useQuickShapes>>}) {
   const svg=useRef<SVGSVGElement>(null),interaction=useRef<Interaction|null>(null);
   const [freshId,setFreshId]=useState<string|null>(null);
@@ -56,7 +56,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
       if((event.target as Element)?.closest?.('input,textarea,[contenteditable="true"]'))return;
       if(event.key==='Shift') {
         const own=interaction.current;
-        if(own?.mode==='create' && own.shape) setDraft({...own.shape,points:quickPoints(own.shape.quickShape!,own.start,own.last,event.type==='keydown',state.lineModes[activeTool]==='curved')});
+        if(own?.mode==='create' && own.shape && !own.curved) setDraft({...own.shape,points:quickPoints(own.shape.quickShape!,own.start,own.last,event.type==='keydown')});
       }
       if(event.type!=='keydown')return;
       if(event.key==='Escape') {const pointer=interaction.current?.pointer;interaction.current=null;setDraft(null);if(pointer!==undefined && svg.current?.hasPointerCapture(pointer))svg.current.releasePointerCapture(pointer);if(selectedId)state.setSelection(null);}
@@ -69,7 +69,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     if(interaction.current && svg.current?.hasPointerCapture(interaction.current.pointer)) svg.current.releasePointerCapture(interaction.current.pointer);
     interaction.current=null;setDraft(null);
   },[activeTool]);
-  const point=(event:React.PointerEvent)=>{
+  const point=(event:{clientX:number;clientY:number})=>{
     const rect=svg.current!.getBoundingClientRect();
     return {x:Math.max(0,Math.min(100,(event.clientX-rect.left)/Math.max(1,rect.width)*100)),y:Math.max(0,Math.min(100,(event.clientY-rect.top)/Math.max(1,rect.height)*100))};
   };
@@ -97,10 +97,11 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     const zoom=Number(svg.current?.closest<HTMLElement>('[data-user-zoom]')?.dataset.userZoom || 1);
     const kind=quickToolKind(activeTool);
     const created:DrawingStroke={id:crypto.randomUUID(),createdAt:Date.now(),pageNumber,quickShape:kind,
-      points:quickPoints(kind,p,p,event.shiftKey,state.lineModes[activeTool]==='curved'),color:state.settings.color,size:state.settings.size,dashStyle:state.settings.dashStyle,
+      ...(kind!=='rectangle' && state.lineModes[activeTool]==='curved'?{quickPath:'freehand' as const}:{}),
+      points:quickPoints(kind,p,p,event.shiftKey),color:state.settings.color,size:state.settings.size,dashStyle:state.settings.dashStyle,
       opacity:1,referenceScale:annotationCreationScale(scale,zoom)};
     state.setSelection(null);
-    interaction.current={mode:'create',pointer:event.pointerId,start:p,last:p,shape:created,temporary:activeTool.endsWith('_temporary'),dirty:false};
+    interaction.current={mode:'create',pointer:event.pointerId,start:p,last:p,shape:created,curved:created.quickPath==='freehand',samples:[p],temporary:activeTool.endsWith('_temporary'),dirty:false};
     setDraft(created);
   };
   const move=(event:React.PointerEvent)=>{
@@ -109,7 +110,8 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
     if(own.mode==='erase'){erase(p);return;}
     const shape=own.shape!;
     const handle=own.mode==='handle'?quickHandles(shape)[own.handle!]:null;
-    const points=own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey,state.lineModes[activeTool]==='curved'):
+    if(own.curved && own.samples){for(const sample of [...(event.nativeEvent.getCoalescedEvents?.() || []),event]){const next=point(sample);if(Math.hypot((next.x-own.samples.at(-1)!.x)*width/100,(next.y-own.samples.at(-1)!.y)*height/100)>.2)own.samples.push(next);}}
+    const points=own.mode==='create' && own.curved?own.samples!:own.mode==='create'?quickPoints(shape.quickShape!,own.start,p,event.shiftKey):
       handle?moveQuickHandle(shape,own.handle!,{x:Math.max(0,Math.min(100,handle.x+p.x-own.start.x)),y:Math.max(0,Math.min(100,handle.y+p.y-own.start.y))}):translateQuickPoints(shape.points,p.x-own.start.x,p.y-own.start.y);
     const next={...shape,points};
     setDraft(own.mode==='create'?fitQuickShape(next,width,height,scale):next);
@@ -125,7 +127,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
         const end=draft.points.at(-1)!,start=draft.points[0];
         const valid=draft.quickShape==='rectangle'
           ? Math.abs(end.x-start.x)*width/100>=2 && Math.abs(end.y-start.y)*height/100>=2
-          : Math.hypot((end.x-start.x)*width/100,(end.y-start.y)*height/100)>=4;
+          : draft.quickPath==='freehand'?draft.points.reduce((total,p,i)=>i?total+Math.hypot((p.x-draft.points[i-1].x)*width/100,(p.y-draft.points[i-1].y)*height/100):0,0)>=4:Math.hypot((end.x-start.x)*width/100,(end.y-start.y)*height/100)>=4;
         if(valid) {
           if(own.temporary){state.store.add(draft,fileId,state.temporaryDuration);state.setSelection(null);onSelect?.('',false);}
           else {const {id,createdAt,...payload}=draft;const savedId=onAddStroke(payload);if(savedId){setFreshId(draft.quickShape==='rectangle'?null:savedId);state.select({...draft,id:savedId},fileId);onSelect?.(savedId,false);}}
@@ -150,7 +152,8 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
         <path d={g.path} fill="none" stroke="transparent" strokeWidth={Math.max(18,g.lineWidth+12)}
           style={{pointerEvents:interactive?'stroke':'none',cursor:erasing?'crosshair':'move',touchAction:'none'}} onPointerDown={e=>start(e,shape)}/>
         {chosen && interactive && !erasing && quickHandles(shape).map((p,index)=>{
-          if(shape.quickShape!=='rectangle' && index===1)return null;
+          if(shape.quickShape!=='rectangle' && index!==0 && index!==shape.points.length-1)return null;
+          if(shape.quickShape!=='rectangle' && index>0 && Math.hypot((p.x-shape.points[0].x)*width/100,(p.y-shape.points[0].y)*height/100)<.5)return null;
           const pad=g.lineWidth/2+1.25*width/Math.max(1,svg.current?.getBoundingClientRect().width || width);
           const dx=shape.quickShape==='rectangle'?(p.x<(shape.points[0].x+shape.points[1].x)/2?-pad:pad):0;
           const dy=shape.quickShape==='rectangle'?(p.y<(shape.points[0].y+shape.points[1].y)/2?-pad:pad):0;
@@ -161,7 +164,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
               const position=point(e),rect=svg.current!.getBoundingClientRect();
               const handles=quickHandles(shape);
               // Prefer the nearest dot if the generous target areas overlap.
-              const nearest=handles.reduce((best,p,i)=>i===1?best:Math.hypot((p.x-position.x)*rect.width,(p.y-position.y)*rect.height)<
+              const nearest=handles.reduce((best,p,i)=>i!==0 && i!==handles.length-1?best:Math.hypot((p.x-position.x)*rect.width,(p.y-position.y)*rect.height)<
                 Math.hypot((handles[best].x-position.x)*rect.width,(handles[best].y-position.y)*rect.height)?i:best,0);
               start(e,shape,nearest);
             }}/>}

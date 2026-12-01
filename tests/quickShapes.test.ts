@@ -104,3 +104,15 @@ test('new quick shapes fit their visible curve, arrowhead and stroke inside the 
   assert.equal(fitted.size,size);
  }
 });
+
+test('pointer-traced quick curves use the same samples for hit testing and export, with a terminal arrowhead',()=>{
+ const trace:DrawingStroke={...shape,quickPath:'freehand',points:[{x:10,y:20},{x:15,y:10},{x:30,y:40},{x:50,y:20}]};
+ const g=quickGeometry(trace,1000,800,1);
+ assert.equal(g.control,null);assert.equal(g.samples!.length,4);assert.ok(g.shaft.includes('L 150 80'));
+ assert.ok(hitQuickShape(trace,{x:15,y:10},1000,800,1,1));assert.ok(!hitQuickShape(trace,{x:80,y:80},1000,800,1,1));
+ const calls:{name:string;args:any[]}[]=[];const ctx=new Proxy({} as CanvasRenderingContext2D,{get:(_,name)=>(...args:any[])=>calls.push({name:String(name),args}),set:()=>true});
+ drawQuickShape(ctx,trace,1000,800,1);assert.equal(calls.filter(c=>c.name==='quadraticCurveTo').length,0);assert.equal(calls.filter(c=>c.name==='stroke').length,2);
+ assert.deepEqual(calls.filter(c=>c.name==='lineTo').slice(0,3).map(c=>c.args),[[150,80],[300,320],[500,160]]);
+ const moved=moveQuickHandle(trace,0,{x:5,y:15});assert.deepEqual(moved.at(-1),trace.points.at(-1));assert.equal(moved.length,trace.points.length);
+ assert.equal(quickGeometry({...trace,quickShape:'line'},1000,800,1).head,'');
+});

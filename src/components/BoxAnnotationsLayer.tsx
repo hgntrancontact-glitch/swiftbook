@@ -533,7 +533,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
               isDragging
                 ? 'cursor-grabbing shadow-2xl z-[9999]'
                 : isSelected && !isMultiSelected
-                ? 'cursor-grab active:cursor-grabbing shadow-md z-[9000]'
+                ? 'cursor-grab active:cursor-grabbing shadow-md z-20'
                 : 'cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-black/40 z-20 transition-shadow'
             }`}
             title={

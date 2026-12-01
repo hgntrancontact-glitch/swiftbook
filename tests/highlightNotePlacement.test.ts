@@ -53,9 +53,9 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     pageTop=100;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(model.note.noteSide,'above');assert.equal(icon().dataset.popupDirection,'above');
     assert.equal(parseFloat(badge().style.left),630);
-    assert.equal(parseFloat(badge().style.width),19.32);assert.equal(parseFloat(badge().style.height),19.32);
+    assert.equal(parseFloat(badge().style.width),20.7);assert.equal(parseFloat(badge().style.height),20.7);
     assert.ok(!badge().className.includes('bg-'));assert.ok(!badge().className.includes('border-'));
-    assert.equal(parseFloat(icon().style.width),19.32);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
+    assert.equal(parseFloat(icon().style.width),20.7);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
     assert.ok(badge().contains(icon()));
     assert.equal(doc.querySelector('[data-highlight-note-side]'),null);
     await act(async()=>{doc.getElementById('hl-h-rect-0')!.dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});
@@ -79,26 +79,26 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
     assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin'));
     const width=popup().style.width,rects=JSON.stringify(model.note.rects),iconSize=icon().style.width;
-    assert.equal(doc.querySelector('[aria-label="Phóng lớn popup ghi chú"]'),null);
-    await click('Hiện chỉnh kích thước popup ghi chú');await flush();
+    assert.ok(doc.querySelector('[aria-label="Phóng lớn popup ghi chú"]'));
+    await click('Ẩn chỉnh kích thước popup ghi chú');await click('Hiện chỉnh kích thước popup ghi chú');await flush();
     assert.equal(popup().style.width,width);
     await click('Phóng lớn popup ghi chú');await flush();
     const card=doc.querySelector<HTMLElement>('[data-highlight-note-preview]')!;
     assert.equal(card.style.zoom,'1');assert.equal(card.style.transform,'');
-    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.84*.94*1.1)<1e-9);
+    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.9*.94*1.1)<1e-9);
     await click('Thu nhỏ popup ghi chú');await click('Thu nhỏ popup ghi chú');await flush();
     assert.equal(model.note.notePopupScale,.9);assert.equal(card.style.zoom,'1');
     assert.ok(Number(card.style.getPropertyValue('--highlight-ui-scale'))<1);
     await click('Phóng lớn popup ghi chú');await click('Phóng lớn popup ghi chú');await flush();
     assert.equal(model.note.notePopupScale,1.1);assert.ok(parseFloat(popup().style.width)>parseFloat(width));
     assert.equal(icon().style.width,iconSize);assert.equal(JSON.stringify(model.note.rects),rects);
-    await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);
+    await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);assert.equal(model.note.notePopupControlsOpen,false);
     pageTop=-250;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
     await act(async()=>model.select(true));await flush(); // moving the interactive overlay between base/elevated portals must not reset the side
     assert.equal(icon().dataset.popupDirection,'above');
     const toolbar=doc.querySelector<HTMLElement>('.highlight-popup-toolbar')!,toolbarZoom=Number(toolbar.style.zoom);
-    await click('Hiện chỉnh kích thước toolbar Highlight');await click('Phóng lớn toolbar Highlight');await flush();
+    await click('Ẩn chỉnh kích thước toolbar Highlight');await click('Hiện chỉnh kích thước toolbar Highlight');await click('Phóng lớn toolbar Highlight');await flush();
     assert.equal(model.note.toolbarScale,1.1);assert.ok(Math.abs(Number(toolbar.style.zoom)-toolbarZoom*1.1)<1e-9);
     assert.equal(JSON.stringify(model.note.rects),rects);
     assert.equal(doc.querySelector('[data-annotation-id="h"]')!.className.includes('ring-blue'),false);
@@ -107,15 +107,13 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     await act(async()=>model.select(false));await flush();
     assert.equal(icon().dataset.popupDirection,'above');
     const iconClick=async(detail:number)=>act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,detail})));
+    await iconClick(1);await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
+    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);assert.equal(model.note.noteSide,'below');
     await iconClick(1);await iconClick(2);
     await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush();
     await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
-    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
-    assert.equal(model.note.noteSide,'below');
-    await iconClick(1);await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
-    assert.ok(doc.querySelector('.highlight-popup-toolbar'));
-    await iconClick(1);await flush();assert.equal(model.note.noteSide,'above');
-    assert.ok(doc.querySelector('.highlight-popup-toolbar'));assert.equal(JSON.stringify(model.note.rects),rects);
+    assert.ok(doc.querySelector('.highlight-popup-toolbar'));assert.equal(model.note.noteSide,'below');
+    assert.equal(JSON.stringify(model.note.rects),rects);
   } finally {
     await act(async()=>root.unmount());dom.window.close();
     for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}

@@ -8,7 +8,7 @@ import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {annotationEntries,annotationSnapshot,editAnnotations,transformAnnotations,type PageBounds,type SelectionBounds,type GroupTransform} from '../utils/annotationSelection';
 import {AnnotationToolbar} from './AnnotationToolbar';
 import {BoxToolbarControls} from './BoxToolbarControls';
-import {annotationInkBounds,annotationViewLimits,clipAnnotationFrame,annotationIntersectsRegion} from '../utils/annotationBounds';
+import {annotationInkElements,annotationInkBounds,annotationViewLimits,clipAnnotationFrame,annotationIntersectsRegion} from '../utils/annotationBounds';
 
 type Props={docs:WorkspaceDoc[];activeId:string;activeTool:ActiveTool;disabled:boolean;
   onActiveToolChange?:(tool:ActiveTool)=>void;
@@ -26,6 +26,27 @@ export function AnnotationSelectionController(props:Props) {
   const latest=useRef({...props,ctx});latest.current={...props,ctx};
   const drag=useRef<Drag|null>(null),frame=useRef(0),blockedClick=useRef(false);
   const groupFrame=useRef<HTMLDivElement>(null);
+  const elevation=useRef<{ids:string[];marked:Set<Element>;order:Map<Element,{parent:Node;next:ChildNode|null}>}>({ids:[],marked:new Set(),order:new Map()});
+  const restoreElevation=()=>{
+    const state=elevation.current;
+    for(const element of state.marked)element.removeAttribute('data-annotation-operating');
+    for(const [element,old] of [...state.order].reverse())if(element.isConnected && element.parentNode===old.parent)old.parent.insertBefore(element,old.next?.parentNode===old.parent?old.next:null);
+    state.ids=[];state.marked.clear();state.order.clear();
+  };
+  const elevate=()=>{
+    const state=elevation.current;
+    for(const id of state.ids)for(const element of elements(id)){
+      if(element instanceof element.ownerDocument.defaultView!.SVGElement && element.parentNode){
+        if(!state.order.has(element))state.order.set(element,{parent:element.parentNode,next:element.nextSibling});
+        if(element!==element.parentNode.lastChild)element.parentNode.appendChild(element);
+      }
+      let ancestor:Element|null=element;
+      while(ancestor && !ancestor.classList.contains('pdf-viewport-container')){
+        ancestor.setAttribute('data-annotation-operating','true');state.marked.add(ancestor);
+        if(ancestor.hasAttribute('data-pdf-page-slot'))break;ancestor=ancestor.parentElement;
+      }
+    }
+  };
   const members=useRef<HTMLDivElement>(null);
   const copyToolbar=useRef<HTMLDivElement>(null);
   const marquee=useRef<{docId:string;pointer:number;x:number;y:number;matched:boolean;ids:string[]}|null>(null);
@@ -69,16 +90,30 @@ export function AnnotationSelectionController(props:Props) {
     latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
   },[]);
   const refresh=()=>{
+    elevate();
     const {docs,activeId}=latest.current,doc=docs.find(d=>d.id===activeId);
     const frame=groupFrame.current;
     if(members.current) {
       const selected=doc?.selectedIds || [];
       members.current.replaceChildren(...(selected.length>1?selected.flatMap(id=>{
         const bounds=measure([id]);if(!bounds)return [];
+        const source=elements(id)[0];if(!source)return [];
+        const isPaper=!!source.closest('.free-text-item-container,.sticky-note-paper');
         const marker=document.createElement('div');marker.className='annotation-member-marker';
-        Object.assign(marker.style,{left:`${bounds.left-1}px`,top:`${bounds.top-1}px`,width:`${bounds.width+2}px`,height:`${bounds.height+2}px`});
         marker.dataset.memberId=id;
-        return [marker];
+        if(isPaper){Object.assign(marker.style,{left:`${bounds.left-1}px`,top:`${bounds.top-1}px`,width:`${bounds.width+2}px`,height:`${bounds.height+2}px`,border:'1px solid #f5c41a'});return [marker];}
+        marker.style.border='0';marker.style.background='transparent';Object.assign(marker.style,{inset:'0'});
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','100%');svg.setAttribute('height','100%');svg.style.overflow='visible';
+        const paths=elements(id).flatMap(annotationInkElements).filter(ink=>ink instanceof ink.ownerDocument.defaultView!.SVGElement);
+        for(const ink of paths){
+          if(!(ink instanceof ink.ownerDocument.defaultView!.SVGGraphicsElement))continue;
+          const matrix=ink.getScreenCTM?.();if(!matrix)continue;
+          const clone=ink.cloneNode(true) as SVGElement;
+          clone.removeAttribute('id');clone.removeAttribute('data-annotation-id');clone.setAttribute('transform',`matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})`);
+          clone.setAttribute('fill','none');clone.setAttribute('stroke','#f5c41a');clone.setAttribute('stroke-width','1.5');clone.setAttribute('vector-effect','non-scaling-stroke');clone.setAttribute('stroke-linecap','round');clone.setAttribute('stroke-linejoin','round');clone.removeAttribute('stroke-dasharray');clone.style.pointerEvents='none';clone.style.stroke='#f5c41a';clone.style.fill='none';svg.appendChild(clone);
+        }
+        if(!paths.length){const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');rect.setAttribute('x',String(bounds.left-1));rect.setAttribute('y',String(bounds.top-1));rect.setAttribute('width',String(bounds.width+2));rect.setAttribute('height',String(bounds.height+2));rect.setAttribute('fill','none');rect.setAttribute('stroke','#f5c41a');rect.setAttribute('stroke-width','1.5');svg.appendChild(rect);}
+        marker.appendChild(svg);return [marker];
       }):[]));
     }
     members.current?.querySelectorAll<HTMLElement>('[data-member-id]').forEach(marker=>{
@@ -155,6 +190,7 @@ export function AnnotationSelectionController(props:Props) {
     for(const id of temp)if(!next.drawings.some(s=>s.id===id))ctx.store.remove(id);
   };
   const begin=(event:{clientX:number;clientY:number;pointerId:number;altKey:boolean},doc:WorkspaceDoc,ids:string[],corner?:number)=>{
+    restoreElevation();elevation.current.ids=ids;elevate();
     const base=snapshot(doc),pages:PageBounds={},measured:Record<string,SelectionBounds>={};
     for(const {item} of annotationEntries(base).filter(({item})=>ids.includes(item.id))) {
       const el=elements(item.id)[0],page=el?.closest<HTMLElement>('[data-page-container="true"]') ||
@@ -211,13 +247,13 @@ export function AnnotationSelectionController(props:Props) {
   };
   const finish=(cancel=false)=>{
     if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;
-    const own=drag.current;drag.current=null;if(!own)return;
+    const own=drag.current;drag.current=null;if(!own){restoreElevation();return;}
     if(cancel)apply(own.docId,own.base,own.ids);
     else if(!own.moved && own.ids.length===1 && own.base.textNotes.some(n=>n.id===own.ids[0] && n.isMinimized)) {
       apply(own.docId,editAnnotations(own.base,own.ids,(item,kind)=>kind==='textNotes'?{...item,isMinimized:false}:item),own.ids,own.base);
     }
     else if(own.moved)apply(own.docId,transformed(own),own.clones?Object.values(own.clones):own.ids,own.base,own.clones);
-    refresh();
+    restoreElevation();refresh();
     document.body.removeAttribute('data-annotation-resizing');
   };
   useEffect(()=>{
@@ -227,10 +263,11 @@ export function AnnotationSelectionController(props:Props) {
       blockedClick.current=false;suppressMouseUp.current=false;marquee.current=null;
       const target=event.target instanceof Element?event.target:null;
       if(target?.closest('.box-handle, .ft-resize-handle, [title^="Kéo co giãn góc"], [data-annotation-resize-handle]')) {
+        restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();
         document.body.setAttribute('data-annotation-resizing','true');
         return; // The object's own handle edits its endpoint/corner, not the whole group.
       }
-      if(target?.closest('[data-quick-handle-hit], [data-stroke-endpoint], #smart-shape-handles'))return;
+      if(target?.closest('[data-quick-handle-hit], [data-stroke-endpoint], #smart-shape-handles, #smart-shape-handles-portal')){restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();return;}
       if(ui(target))return;
       const id=surface(target)?.getAttribute('data-annotation-id');
       const doc=id?docs.find(d=>annotationEntries(snapshot(d)).some(({item})=>item.id===id)):undefined;
@@ -314,8 +351,8 @@ export function AnnotationSelectionController(props:Props) {
           if(doc && strokes.length===region.ids.length && strokes.length)latest.current.ctx.select(strokes[0],doc.fileId);
         }
       }
-      if(drag.current?.pointer===event.pointerId){move(event);finish(event.type==='pointercancel');suppressMouseUp.current=true;}
-      document.body.removeAttribute('data-annotation-resizing');
+      if(drag.current?.pointer===event.pointerId){move(event);const own=drag.current;if(!own.moved && own.ids.length===1 && own.base.highlights.some(h=>h.id===own.ids[0]))blockedClick.current=false;finish(event.type==='pointercancel');suppressMouseUp.current=true;}
+      restoreElevation();document.body.removeAttribute('data-annotation-resizing');
     };
     const suppressText=(event:MouseEvent)=>{
       if(marquee.current?.matched || (event.type==='mouseup' && suppressMouseUp.current)) {
@@ -363,10 +400,10 @@ export function AnnotationSelectionController(props:Props) {
       event.preventDefault();event.stopImmediatePropagation();
       const base=snapshot(doc);apply(doc.id,editAnnotations(base,doc.selectedIds,()=>null),[],base);latest.current.ctx.setSelection(null);latest.current.ctx.setOpen(false);
     };
-    const blur=()=>{document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');finish(true);};
+    const blur=()=>{restoreElevation();document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-resizing');finish(true);};
     window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
     window.addEventListener('mousemove',suppressText,true);window.addEventListener('mouseup',suppressText,true);window.addEventListener('click',click,true);window.addEventListener('keydown',key,true);window.addEventListener('keyup',updateShift,true);window.addEventListener('blur',blur);
-    return()=>{if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-mixed');document.body.removeAttribute('data-annotation-resizing');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('mousemove',suppressText,true);window.removeEventListener('mouseup',suppressText,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
+    return()=>{restoreElevation();if(frame.current)cancelAnimationFrame(frame.current);document.body.removeAttribute('data-annotation-shift');document.body.removeAttribute('data-annotation-mixed');document.body.removeAttribute('data-annotation-resizing');window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);window.removeEventListener('mousemove',suppressText,true);window.removeEventListener('mouseup',suppressText,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',updateShift,true);window.removeEventListener('blur',blur);};
   },[]);
   useLayoutEffect(()=>{
     const entries=active?annotationEntries(snapshot(active)).filter(({item})=>active.selectedIds.includes(item.id)):[];
