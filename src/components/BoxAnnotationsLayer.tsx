@@ -533,7 +533,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
               isDragging
                 ? 'cursor-grabbing shadow-2xl z-[9999]'
                 : isSelected && !isMultiSelected
-                ? 'cursor-grab active:cursor-grabbing ring-2 ring-blue-500/80 shadow-md z-[9000]'
+                ? 'cursor-grab active:cursor-grabbing outline outline-1 outline-offset-2 outline-[#f5c41a] shadow-md z-[9000]'
                 : 'cursor-grab active:cursor-grabbing hover:ring-1 hover:ring-black/40 z-20 transition-shadow'
             }`}
             title={
@@ -611,7 +611,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
                     <div
                       key={h.handle}
                       onMouseDown={(e) => startResizeBox(e, box, h.handle)}
-                      className={`box-handle absolute -translate-x-1/2 -translate-y-1/2 bg-white border-[1.5px] border-blue-600 rounded-[1.5px] z-50 hover:scale-125 transition-transform shadow-xs before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
+                      className={`box-handle absolute -translate-x-1/2 -translate-y-1/2 bg-white border-[1.5px] border-[#f5c41a] rounded-[1.5px] z-50 hover:scale-125 transition-transform shadow-xs before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
                       style={{
                         ...h.style,
                         width: `${handleSizePx}px`,

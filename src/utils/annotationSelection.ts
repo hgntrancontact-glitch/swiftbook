@@ -35,7 +35,7 @@ export function transformAnnotations(snapshot:HistorySnapshot,ids:string[],pages
     if(kind==='highlights') {const hl=item as HighlightAnnotation;return {...hl,rects:hl.rects.map(r=>({...r,...point(r.x,r.y),width:r.width*s,height:r.height*s,...(r.rise!==undefined?{rise:r.rise*s}:{})}))};}
     const anchored=item as BoxAnnotation|TextNoteAnnotation|FreeTextAnnotation;
     const position=point(anchored.x,anchored.y);
-    if(kind==='boxes') {const box=item as BoxAnnotation;return {...box,...position,width:box.width*s,height:box.height*s,borderWidth:box.borderWidth*s};}
+    if(kind==='boxes') {const box=item as BoxAnnotation;return {...box,...position,width:box.width*s,height:box.height*s};}
     if(kind==='textNotes') {
       const note=item as TextNoteAnnotation,r=measured[note.id];
       // Restored paper can be fitted back inside a smaller portrait page.

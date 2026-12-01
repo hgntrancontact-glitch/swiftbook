@@ -41,6 +41,11 @@ export const SimulatedSelectionLayer: React.FC<SimulatedSelectionLayerProps> = (
   const draggedRef = useRef(false);
   const inputRef = useRef({ pdfDoc, pageNumber });
   inputRef.current = { pdfDoc, pageNumber };
+  useEffect(()=>{
+    const cancel=()=>{gestureRef.current=null;draggedRef.current=false;setIsDragging(false);setStartPos(null);setCurrentPos(null);setPendingSelection(null);};
+    window.addEventListener('annotation-selection-start',cancel);
+    return()=>window.removeEventListener('annotation-selection-start',cancel);
+  },[]);
   const prepareLines = () => {
     if (!isActive || !isNearViewport || !containerRef.current) return;
     if(containerRef.current.closest<HTMLElement>('.pdf-viewport-container')?.dataset.zoomGesture === 'true') return;

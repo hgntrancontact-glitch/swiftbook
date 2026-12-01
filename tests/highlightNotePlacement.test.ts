@@ -52,10 +52,10 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     assert.equal(icon().style.visibility,'hidden');
     pageTop=100;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(model.note.noteSide,'above');assert.equal(icon().dataset.popupDirection,'above');
-    assert.equal(parseFloat(badge().style.left),629);
-    assert.equal(badge().style.width,'35px');assert.equal(badge().style.height,'23px');
+    assert.equal(parseFloat(badge().style.left),630);
+    assert.equal(parseFloat(badge().style.width),30.1);assert.equal(parseFloat(badge().style.height),19.78);
     assert.ok(!badge().className.includes('bg-'));assert.ok(!badge().className.includes('border-'));
-    assert.equal(icon().style.width,'23px');assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
+    assert.equal(parseFloat(icon().style.width),19.78);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
     assert.ok(badge().contains(icon()));assert.ok(badge().contains(doc.querySelector('[data-highlight-note-side]')));
     assert.ok(doc.querySelector('[data-highlight-note-side] [data-note-arrow=down]'));
     assert.ok(doc.querySelector('[data-highlight-note-side]')!.className.includes('text-black'));
@@ -72,7 +72,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
       assert.equal(path.getAttribute('stroke-linecap'),'round');
     };
     assertCentred(arrow);
-    assert.ok(Math.abs(parseFloat(arrow.querySelector('svg')!.style.height)-23*2/3)<1e-9);
+    assert.ok(Math.abs(parseFloat(arrow.querySelector('svg')!.style.height)-19.78*2/3)<1e-9);
     await act(async()=>{doc.getElementById('hl-h-rect-0')!.dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});
     assert.equal(popup().style.visibility,'hidden');
     await act(async()=>{icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});await flush();
@@ -99,7 +99,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     await click('Phóng lớn popup ghi chú');await flush();
     const card=doc.querySelector<HTMLElement>('[data-highlight-note-preview]')!;
     assert.equal(card.style.zoom,'1');assert.equal(card.style.transform,'');
-    assert.ok(Number(card.style.getPropertyValue('--highlight-ui-scale'))>1);
+    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.86*.94*1.1)<1e-9);
     await click('Thu nhỏ popup ghi chú');await click('Thu nhỏ popup ghi chú');await flush();
     assert.equal(model.note.notePopupScale,.9);assert.equal(card.style.zoom,'1');
     assert.ok(Number(card.style.getPropertyValue('--highlight-ui-scale'))<1);
@@ -111,8 +111,8 @@ test('note icon stays on its stored first/last endpoint during scrolling, switch
     assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
     await act(async()=>doc.querySelector('[data-highlight-note-side]')!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));await flush();
     assert.equal(model.note.noteSide,'below');assert.equal(icon().dataset.popupDirection,'below');
-    assert.equal(parseFloat(badge().style.left),309); // shorter last line, not the first line or union's right edge
-    assert.equal(parseFloat(badge().style.top),415);
+    assert.equal(parseFloat(badge().style.left),310); // shorter last line, not the first line or union's right edge
+    assert.equal(parseFloat(badge().style.top),416);
     assert.ok(doc.querySelector('[data-highlight-note-side] [data-note-arrow=up]'));
     assert.equal(doc.querySelector<HTMLElement>('[data-highlight-note-side]')!.style.alignItems,'center');
     assertCentred(doc.querySelector<HTMLElement>('[data-highlight-note-side]')!);

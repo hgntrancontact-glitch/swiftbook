@@ -16,6 +16,12 @@ export function QuickShapeVisual({shape,width,height,scale}:{shape:DrawingStroke
     {g.head && <path d={g.head} />}
   </g>;
 }
+function TimedShapeGroup({shape,children}:{shape:DrawingStroke;children:React.ReactNode}) {
+  const fade='fadeStartedAt' in shape && typeof shape.fadeStartedAt==='number'?shape.fadeStartedAt:null;
+  const delay=useRef(fade===null?0:-Math.max(0,Date.now()-fade));
+  return <g data-quick-shape-hit={shape.id} data-annotation-id={shape.id}
+    style={fade===null?undefined:{animation:'quick-shape-expire 2s linear both',animationDelay:`${delay.current}ms`}}>{children}</g>;
+}
 export function QuickShapesLayer(props:Props) {
   const state=useQuickShapes();return state?<QuickShapePage {...props} state={state}/>:null;
 }
@@ -118,7 +124,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
           ? Math.abs(end.x-start.x)*width/100>=2 && Math.abs(end.y-start.y)*height/100>=2
           : Math.hypot((end.x-start.x)*width/100,(end.y-start.y)*height/100)>=4;
         if(valid) {
-          if(own.temporary){state.store.add(draft,fileId);state.select(draft,fileId);onSelect?.(draft.id,false);}
+          if(own.temporary){state.store.add(draft,fileId,state.temporaryDuration);state.setSelection(null);onSelect?.('',false);}
           else {const {id,createdAt,...payload}=draft;const savedId=onAddStroke(payload);if(savedId){state.select({...draft,id:savedId},fileId);onSelect?.(savedId,false);}}
         }
       } else if(own.temporary)state.store.update(draft.id,{points:draft.points});
@@ -131,11 +137,12 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
   return <svg ref={svg} data-quick-shape-layer viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none"
     className="absolute inset-0 w-full h-full overflow-hidden z-[26000] select-none"
     style={{pointerEvents:active?'auto':'none',touchAction:active?'none':undefined,cursor:erasing?'crosshair':active?'crosshair':undefined}}
+    onClick={e=>{if(active || (e.target as Element).closest('[data-quick-shape-hit]'))e.stopPropagation();}}
     onPointerDown={e=>start(e)} onPointerMove={move} onPointerUp={e=>finish(e)} onPointerCancel={e=>finish(e,true)}>
     {active && <rect data-quick-shape-canvas width="100%" height="100%" fill="transparent" pointerEvents="all"/>}
     {display.map(shape=>{
       const g=quickGeometry(shape,width,height,scale),chosen=shape.id===selectedId && interaction.current?.mode!=='create' && (!selectedIds || selectedIds.length<2);
-      return <g key={shape.id} data-quick-shape-hit={shape.id} data-annotation-id={shape.id}>
+      return <TimedShapeGroup key={shape.id} shape={shape}>
         <QuickShapeVisual shape={shape} width={width} height={height} scale={scale}/>
         <path d={g.path} fill="none" stroke="transparent" strokeWidth={Math.max(18,g.lineWidth+12)}
           style={{pointerEvents:interactive?'stroke':'none',cursor:erasing?'crosshair':'move',touchAction:'none'}} onPointerDown={e=>start(e,shape)}/>
@@ -155,7 +162,7 @@ function QuickShapePage({fileId,pageNumber,width,height,scale,eraserSize=20,acti
             fill="white" stroke="#f5c41a" strokeWidth={1.5} style={{pointerEvents:'all',cursor:shape.quickShape!=='rectangle' && index!==1?'move':'grab',touchAction:'none'}}
             onPointerDown={e=>start(e,shape,index)}/>
         </g>)}
-      </g>;
+      </TimedShapeGroup>;
     })}
   </svg>;
 }

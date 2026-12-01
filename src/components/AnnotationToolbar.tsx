@@ -1,6 +1,7 @@
+import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
-import { boxToolbarZoom, getAnnotationZoom, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
+import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
 import React, { forwardRef, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -12,13 +13,14 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   preferredAbove?: boolean;
   align?: 'left' | 'center';
   fitAnchorEdges?: boolean;
+  constrainToPage?: boolean;
   scaleWithPage?: boolean;
   uiScale?: number;
 }
 
 // Tool UI lives in screen coordinates; the annotation remains in page coordinates.
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
-  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, align = 'center', fitAnchorEdges = false, scaleWithPage = false, uiScale = 1, children, className, style, ...props }, forwardedRef) => {
+  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     useLayoutEffect(() => {
       const toolbar = toolbarRef.current;
@@ -38,7 +40,8 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         const page=anchor.closest<HTMLElement>('[data-page-container="true"]');
         const paper=page?.getBoundingClientRect();
         const zoom = scaleWithPage ? getAnnotationZoom(anchor) : 1;
-        let scale = uiScale * (fitAnchorEdges ? boxToolbarZoom(zoom, !!paper && paper.height > paper.width) : zoom);
+        const portrait=!!paper && paper.height>paper.width;
+        let scale = uiScale * (fitAnchorEdges ? boxToolbarZoom(zoom,portrait) : className?.includes('highlight-popup-toolbar') ? noteUiZoom(zoom,portrait) : zoom);
         // Native CSS zoom rasterizes text at its actual display size. A transform
         // kept a low-resolution text layer after the gesture finished.
         toolbar.style.transform = '';
@@ -47,7 +50,13 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         const leftLimit = align === 'left' || fitAnchorEdges ? Math.max(8, (viewport?.left || 0) + 8) : 8;
         const rightLimit = align === 'left' || fitAnchorEdges ? Math.min(window.innerWidth - 8, viewport?.right || window.innerWidth) : window.innerWidth - 8;
         const screenLimits={left:leftLimit,right:rightLimit,top:topLimit,bottom:bottomLimit};
-        let limits=screenLimits;
+        let limits=constrainToPage?annotationViewLimits(anchor):screenLimits;
+        if(constrainToPage) {
+          toolbar.style.maxWidth='none';
+          const natural=toolbar.getBoundingClientRect();
+          scale*=Math.min(1,Math.max(1,limits.right-limits.left)/Math.max(1,natural.width));
+          toolbar.style.zoom=String(scale);
+        }
         if(fitAnchorEdges) {
           // Paper edges position the row without changing the control size.
           toolbar.style.maxWidth='none';
@@ -60,7 +69,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           }
         }
         toolbar.dataset.annotationToolbarScale = String(scale);
-        toolbar.style.maxWidth = `${Math.max(1, (fitAnchorEdges?limits.right-limits.left:window.innerWidth-16)) / scale}px`;
+        toolbar.style.maxWidth = `${Math.max(1, (fitAnchorEdges || constrainToPage?limits.right-limits.left:window.innerWidth-16)) / scale}px`;
         const size = toolbar.getBoundingClientRect();
         const placement = placeAnnotationToolbar(bounds, { width: size.width / scale, height: size.height / scale },
           limits, scale, preferredAbove, preserveAnchorGap, align, fitAnchorEdges);
@@ -82,7 +91,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       if (wrapper) mutation.observe(wrapper, { attributes: true, attributeFilter: ['style', 'data-scale', 'data-user-zoom'] });
       const page = anchor.closest('[data-page-container="true"]');
       if (page) mutation.observe(page, { attributes: true, attributeFilter: ['style'] });
-      if (page && fitAnchorEdges) resize.observe(page);
+      if (page && (fitAnchorEdges || constrainToPage)) resize.observe(page);
       anchors.forEach(el => mutation.observe(el, { attributes: true, attributeFilter: ['style'] }));
       viewport?.addEventListener('pdf-zoom-end', position);
       viewport?.addEventListener('pdf-zoom-frame', position);
@@ -101,7 +110,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         window.removeEventListener('scroll', update, true);
         window.removeEventListener('resize', update);
       };
-    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, align, fitAnchorEdges, scaleWithPage, uiScale]);
+    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale]);
 
     return createPortal(
       <div {...props} ref={node => {

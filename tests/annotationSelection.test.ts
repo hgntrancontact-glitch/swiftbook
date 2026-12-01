@@ -12,7 +12,7 @@ test('mixed annotation transforms preserve relative screen placement on pages of
   assert.equal(moved.highlights[0].rects[0].x,12);assert.equal(moved.drawings[0].points[0].y,74);
   assert.equal(moved.textNotes[0].text,base.textNotes[0].text);assert.equal(moved.freeTexts[0].text,base.freeTexts[0].text);
   const resized=transformAnnotations(base,ids,pages,{dx:0,dy:0,scale:2,originX:0,originY:0});
-  assert.equal(resized.drawings[0].size,8);assert.equal(resized.boxes[0].borderWidth,8);
+  assert.equal(resized.drawings[0].size,8);assert.equal(resized.boxes[0].borderWidth,base.boxes[0].borderWidth);
   assert.equal(resized.boxes[0].width,40);assert.equal(resized.textNotes[0].width,448);
   assert.equal(resized.freeTexts[0].fontSize,32);assert.ok(resized.freeTexts[0].text.includes('font-size:32px'));
   assert.equal(JSON.stringify(base),before);

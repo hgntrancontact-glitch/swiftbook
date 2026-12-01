@@ -1,7 +1,7 @@
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { initialNoteSide, pageNoteGeometry, type PagePoint } from '../utils/pageNoteGeometry';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
-import { HIGHLIGHT_NOTE_SIZE, HIGHLIGHT_NOTE_ICON_SIZE, HIGHLIGHT_NOTE_GLYPH_SIZE } from '../utils/annotationUi';
+import { HIGHLIGHT_NOTE_SIZE, HIGHLIGHT_NOTE_ICON_SIZE, HIGHLIGHT_NOTE_GLYPH_SIZE, noteUiZoom, getAnnotationZoom } from '../utils/annotationUi';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageSquare } from 'lucide-react';
@@ -60,13 +60,14 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     let frame=0;
     const position = () => {
       if(frame) cancelAnimationFrame(frame);frame=0;
-      const wrapper=anchor.closest<HTMLElement>('[data-user-zoom]');
-      const factor=Number(wrapper?.dataset.userZoom || 1);
+      const paper=anchor.closest<HTMLElement>('[data-page-container]')?.getBoundingClientRect();
+      const uiZoom=noteUiZoom(getAnnotationZoom(anchor),!!paper && paper.height>paper.width);
       const firstRect=anchor.getBoundingClientRect();
       const lastRect=bottomAnchor!.getBoundingClientRect();
       const slot=portalTarget.getBoundingClientRect();
       const layoutWidth=parseFloat(portalTarget.style.getPropertyValue('--pdf-page-width')) || slot.width;
       const live=slot.width/Math.max(1,layoutWidth);
+      const factor=uiZoom/Math.max(.01,live);
       const dpr=window.devicePixelRatio || 1;
       const sized=(pixels:number)=>`${pixels*live}px`;
       const aligned=(point:PagePoint)=>({

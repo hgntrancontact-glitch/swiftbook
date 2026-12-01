@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { annotationZoom, HIGHLIGHT_TOOLBAR_SIZE, HIGHLIGHT_NOTE_SIZE, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../src/utils/annotationUi';
+import { annotationZoom, noteUiZoom, boxToolbarZoom, HIGHLIGHT_TOOLBAR_SIZE, HIGHLIGHT_NOTE_SIZE, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../src/utils/annotationUi';
 
 const anchor = { left: 300, right: 800, top: 300, bottom: 320 };
 const limits = { left: 8, right: 1192, top: 100, bottom: 1000 };
@@ -80,5 +80,14 @@ test('Box toolbar shifts continuously at PDF edges without switching abruptly be
     }
     const above=placeAnnotationToolbar({left:paper.left,right:paper.left+100,top:paper.top+3,bottom:paper.top+70},size,paper,1,true,false,'left',true);
     assert.equal(above.above,false);assert.ok(above.top>=page.top);
+  }
+});
+
+
+test('note controls stay bounded across zooms and use a smaller portrait baseline without changing landscape 100%',()=>{
+  assert.equal(noteUiZoom(1,false),1);assert.equal(noteUiZoom(1,true),.86);
+  for(const zoom of [.1,.25,.5,1,1.5,2,4,8]) {
+    assert.ok(noteUiZoom(zoom,false)>=.9 && noteUiZoom(zoom,false)<=1.12);
+    assert.ok(boxToolbarZoom(zoom,false)>=.94 && boxToolbarZoom(zoom,false)<=1.06);
   }
 });

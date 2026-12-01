@@ -1,3 +1,4 @@
+import {annotationViewLimits,clipAnnotationFrame} from '../utils/annotationBounds';
 import { AnnotationToolbar } from './AnnotationToolbar';
 import {FREE_TEXT_CLIPBOARD_TYPE,isClipboardEditor} from '../hooks/useClipboardImageImport';
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
@@ -1180,6 +1181,11 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
   }, [activeTextId, editingTextId, freeTexts, refreshSelectionFormat]);
 
   const updateSmartPosition = useCallback(() => {
+    freeTexts.filter(t=>t.pageNumber===pageNumber).forEach(t=>{
+      const el=document.getElementById(`freetext-${t.id}`);
+      const border=el?.querySelector<HTMLElement>('[data-text-selection-frame]');
+      if(el && border)clipAnnotationFrame(border,annotationViewLimits(el));
+    });
     const isMulti = Boolean(selectedIds && selectedIds.length > 1);
     const selectedTextsOnPage = freeTexts.filter((t) => t.pageNumber === pageNumber && selectedIds?.includes(t.id));
 
@@ -1296,6 +1302,8 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
 
   useEffect(() => {
     window.addEventListener('resize', updateSmartPosition);
+    window.addEventListener('pdf-zoom-frame',updateSmartPosition,true);
+    window.addEventListener('pdf-zoom-end',updateSmartPosition,true);
     window.addEventListener('scroll', updateSmartPosition, true);
 
     const container = document.querySelector('.pdf-viewport-container');
@@ -1305,6 +1313,8 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
 
     return () => {
       window.removeEventListener('resize', updateSmartPosition);
+      window.removeEventListener('pdf-zoom-frame',updateSmartPosition,true);
+      window.removeEventListener('pdf-zoom-end',updateSmartPosition,true);
       window.removeEventListener('scroll', updateSmartPosition, true);
       if (container) {
         container.removeEventListener('scroll', updateSmartPosition);
@@ -3362,6 +3372,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
             {/* Selection Lark-style Border & Handles Layer */}
             {isSelected && (!selectedIds || selectedIds.length<2) && (
               <div
+                data-text-selection-frame
                 className="absolute -left-0 -right-0 rounded-none pointer-events-none z-20 border border-[#f5c41a]"
                 style={{
                   top: `-${topExtra + 1}px`,
@@ -3502,7 +3513,7 @@ export const FreeTextLayer: React.FC<FreeTextLayerProps> = ({
             )}
 
             {isSelected && !isMultiSelectedText && !isGesturing && !(activeLinkCard && activeLinkCard.itemId === item.id) && (
-              <AnnotationToolbar anchorId={`freetext-${item.id}`} preferredAbove={isToolbarAbove}
+              <AnnotationToolbar anchorId={`freetext-${item.id}`} constrainToPage preferredAbove={isToolbarAbove}
                 ref={activeTextId === item.id ? toolbarRef : undefined}
                 className="ft-toolbar pointer-events-auto bg-white text-neutral-800 px-1 py-1 rounded-[10px] shadow-[0_4px_24px_rgba(0,0,0,0.18)] flex items-center gap-0 text-[14px] select-none border border-neutral-200 transition-none"
                 onClick={(e) => e.stopPropagation()}

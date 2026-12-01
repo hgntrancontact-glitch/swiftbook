@@ -75,3 +75,21 @@ test('export uses the exact curve, terminal arrowhead and width of the on-page S
   assert.equal(calls.filter(c=>c.name==='stroke').length,2);
   assert.deepEqual(calls.find(c=>c.name==='lineWidth')!.args,[4*1.61]);
 });
+
+
+test('0/3/5/7-second lifetimes start independently at release, survive edits and are removed for real',()=>{
+  let now=1000,serial=0,latest:TemporaryShape[]=[];
+  const jobs=new Map<number,{at:number;run:()=>void}>();
+  const store=new TemporaryShapes({now:()=>now,schedule:(run,delay)=>{jobs.set(++serial,{at:now+delay,run});return serial;},cancel:id=>jobs.delete(id as number),changed:s=>latest=s});
+  for(const seconds of [0,3,5,7] as const)store.add({...shape,id:String(seconds)},'doc',seconds);
+  assert.equal(latest[0].fadeStartedAt,1000);assert.equal(latest[1].fadeStartedAt,undefined);
+  store.add({...latest[0],id:'copy'},'doc',3);assert.equal(latest.at(-1)?.fadeStartedAt,undefined);store.remove('copy');
+  assert.deepEqual(latest.map(s=>s.expiresAt),[3000,4000,6000,8000]);
+  now=2500;for(const s of latest)store.update(s.id,{color:'#000'});
+  assert.deepEqual(latest.map(s=>s.expiresAt),[3000,4000,6000,8000]);
+  for(const deadline of [3000,4000,6000,8000]) {
+    now=deadline;for(const [id,job] of [...jobs])if(job.at<=now){jobs.delete(id);job.run();}
+    assert.ok(latest.every(s=>s.expiresAt>now));
+  }
+  store.prune();assert.equal(latest.length,0);assert.equal(jobs.size,0);
+});

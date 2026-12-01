@@ -461,3 +461,11 @@ body[data-annotation-shift] [data-quick-shape-hit] > path {
 body[data-annotation-resizing] :is(.box-floating-toolbar, .ft-toolbar, .unified-group-toolbar, .floating-submenu, .highlight-popup-toolbar, .annotation-group-toolbar, [data-drawing-tools-panel]) {
   visibility:hidden !important;
 }
+
+@keyframes quick-shape-expire { from {opacity:1} to {opacity:0} }
+.drawing-timer-popover {display:flex;flex-direction:column;min-width:150px;padding:6px;}
+.drawing-timer-popover button {text-align:left;padding:8px 12px;border-radius:8px;}
+.drawing-timer-popover button:hover,.drawing-timer-popover button[aria-checked="true"] {background:#fdebc2;}
+body[data-annotation-mixed] [data-drawing-tools-panel],
+body[data-annotation-mixed] .highlight-popup-toolbar,
+body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !important;}

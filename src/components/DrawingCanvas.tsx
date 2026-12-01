@@ -1079,7 +1079,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
         className="absolute inset-0 w-full h-full pointer-events-none z-25 overflow-hidden select-none"
         style={{ mixBlendMode: 'multiply' }} data-annotation-highlighters="true">
         {pageStrokes.filter(stroke => stroke.isHighlighter && stroke.id !== draggingStrokeId).map(stroke => (
-          <path key={stroke.id} d={getSvgPathData(stroke.points, stroke.isSmartShape || stroke.points.length <= 6)}
+          <path key={stroke.id} data-annotation-id={stroke.id} d={getSvgPathData(stroke.points, stroke.isSmartShape || stroke.points.length <= 6)}
             fill="none" stroke={stroke.color} strokeWidth={stroke.size * scale / (stroke.referenceScale || 1)}
                 strokeDasharray={drawingDashArray(stroke.dashStyle,scale,stroke.referenceScale)}
             vectorEffect="non-scaling-stroke" strokeOpacity={stroke.opacity ?? 0.45}

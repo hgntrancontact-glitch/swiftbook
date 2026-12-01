@@ -114,7 +114,7 @@ test('the group frame follows zoom synchronously and copying selects the copies'
     const original=item.getBoundingClientRect();
     item.getBoundingClientRect=()=>({...original,left:10,right:original.right});
     item.dispatchEvent(new h.dom.window.Event('pdf-zoom-frame'));
-    assert.equal(frame.style.left,'10px');
+    assert.equal(frame.style.left,'8px');
     await h.click('Sao chép nhóm');
     assert.equal(annotationEntries(h.model.doc).length,12);
     assert.equal(h.model.doc.selectedIds.length,6);
@@ -199,5 +199,27 @@ test('group corner resize hides toolbar throughout the drag and keeps selection 
       assert.equal(h.doc.body.hasAttribute('data-annotation-resizing'),false);
       assert.equal(h.model.doc.selectedIds.length,6);
     }
+  } finally {await h.dispose();}
+});
+
+
+test('dragging blank paper through annotations selects intersecting objects without moving them; empty regions preserve text selection',async()=>{
+  const h=await harness();try {
+    const before=JSON.stringify(annotationSnapshot(h.model.doc));
+    const blank=h.doc.querySelector('[data-empty-canvas]')!;
+    await h.pointer(blank,'pointerdown',50,50);
+    await h.pointer(h.dom.window,'pointermove',450,390);
+    await h.pointer(h.dom.window,'pointerup',450,390);
+    assert.ok(h.model.doc.selectedIds.includes('b'));
+    assert.ok(h.model.doc.selectedIds.length>1);
+    assert.equal(JSON.stringify(annotationSnapshot(h.model.doc)),before);
+    assert.equal(h.model.doc.pastStates.length,0);
+    await h.pointer(blank,'pointerdown',850,10);
+    const event=new h.dom.window.MouseEvent('pointermove',{bubbles:true,cancelable:true,clientX:950,clientY:40});
+    Object.defineProperty(event,'pointerId',{value:1});
+    await act(async()=>h.dom.window.dispatchEvent(event));
+    assert.equal(event.defaultPrevented,false);
+    await h.pointer(h.dom.window,'pointerup',950,40);
+    assert.equal(h.model.doc.selectedIds.length,0);
   } finally {await h.dispose();}
 });

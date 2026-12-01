@@ -1,3 +1,4 @@
+import {annotationViewLimits} from '../utils/annotationBounds';
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { FreeTextAnnotation } from '../types';
@@ -362,7 +363,8 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
     const groupCenterX = (minLeft + maxRight) / 2;
 
     const headerEl = document.querySelector('header');
-    const headerBottom = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom) : 48;
+    const viewLimits=annotationViewLimits(elements[0]);
+    const headerBottom = Math.max(viewLimits.top,headerEl?.getBoundingClientRect().bottom || 0);
 
     const bottomToolbarEl =
       document.getElementById('bottom-toolbar') ||
@@ -383,13 +385,14 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
     const viewportWidth = window.innerWidth;
 
     // Check if group is completely off screen
-    if (maxBottom < headerBottom || minTop > bottomLimit || maxRight < 0 || minLeft > viewportWidth) {
+    if (maxBottom < headerBottom || minTop > Math.min(bottomLimit,viewLimits.bottom) || maxRight < viewLimits.left || minLeft > viewLimits.right) {
       setPos((prev) => (prev.isVisible ? { ...prev, isVisible: false } : prev));
       return;
     }
 
     const tbEl = toolbarRef.current;
-    const tbWidth = tbEl ? tbEl.offsetWidth : 430;
+    if(tbEl)tbEl.style.maxWidth=`${Math.max(1,viewLimits.right-viewLimits.left)}px`;
+    const tbWidth = tbEl ? tbEl.getBoundingClientRect().width : 430;
     const tbHeight = tbEl ? tbEl.offsetHeight : 42;
 
     const GAP_BOX_TB = 10;
@@ -435,12 +438,12 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
     let targetTop = isAbove ? minTop - tbHeight - GAP_BOX_TB : maxBottom + GAP_BOX_TB;
     if (targetTop < headerBottom + MARGIN) {
       targetTop = headerBottom + MARGIN;
-    } else if (targetTop + tbHeight > bottomLimit - MARGIN) {
-      targetTop = bottomLimit - MARGIN - tbHeight;
+    } else if (targetTop + tbHeight > Math.min(bottomLimit,viewLimits.bottom) - MARGIN) {
+      targetTop = Math.min(bottomLimit,viewLimits.bottom) - MARGIN - tbHeight;
     }
 
-    const minAllowedLeft = Math.max(MARGIN, sidebarRight + MARGIN);
-    const maxAllowedLeft = viewportWidth - MARGIN - tbWidth;
+    const minAllowedLeft = Math.max(MARGIN, sidebarRight + MARGIN,viewLimits.left);
+    const maxAllowedLeft = Math.min(viewportWidth-MARGIN,viewLimits.right)-tbWidth;
 
     let targetLeft = groupCenterX - tbWidth / 2;
     targetLeft = Math.max(minAllowedLeft, Math.min(maxAllowedLeft, targetLeft));
