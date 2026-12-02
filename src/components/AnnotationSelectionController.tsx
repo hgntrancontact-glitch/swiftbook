@@ -137,7 +137,7 @@ export function AnnotationSelectionController(props:Props) {
     if(toolbar) {
       const size=toolbar.getBoundingClientRect();
       const header=limits?.top || 0;
-      const y=top-size.height-8>=header?top-size.height-8:top+height+8;
+      const y=top-size.height-8;
       toolbar.style.left=`${Math.max(limits?.left || 8,Math.min((limits?.right || window.innerWidth)-size.width-8,left+(width-size.width)/2))}px`;
       toolbar.style.top=`${Math.max(header,Math.min(window.innerHeight-size.height-8,y))}px`;
       toolbar.style.visibility=top>(limits?.bottom || window.innerHeight) || top+height<header || left+width<(limits?.left || 0) || left>(limits?.right || window.innerWidth)?'hidden':'visible';
@@ -438,7 +438,7 @@ export function AnnotationSelectionController(props:Props) {
   const kinds=new Set(selected.map(({kind})=>kind));
   const pureText=kinds.size===1 && kinds.has('freeTexts');
   const boxes=kinds.size===1 && kinds.has('boxes')?active.boxes.filter(box=>ids.includes(box.id)):[];
-  const showCopy=ids.length>1 && !pureText && boxes.length<2 && !ctx.groupCopy;
+  const showCopy=ids.length>1 && !pureText && boxes.length<2;
   const singleNative=ids.length===1 && (kinds.has('highlights') || kinds.has('freeTexts') || kinds.has('boxes') ||
     selected.some(({kind,item})=>kind==='textNotes' && !(item as {isMinimized?:boolean}).isMinimized) ||
     (kinds.has('drawings') && selected.some(({item})=>!!(item as DrawingStroke).quickShape || hasStrokeFrame(item as DrawingStroke) || hasStrokeEndpoints(item as DrawingStroke))));
@@ -455,7 +455,7 @@ export function AnnotationSelectionController(props:Props) {
       <button aria-label="Sao chép nhóm" title="Sao chép nhóm" onClick={copy}><Copy size={16}/></button>
     </div>}
     {boxes.length>1 && <AnnotationToolbar anchorId={`box-${boxes[0].id}`} anchorIds={boxes.map(box=>`box-${box.id}`)}
-      fitAnchorEdges scaleWithPage className="box-floating-toolbar noto-ui pointer-events-auto select-none">
+      fitAnchorEdges scaleWithPage aboveSelection className="box-floating-toolbar noto-ui pointer-events-auto select-none">
       <BoxToolbarControls boxes={[boxes[0],...boxes.slice(1)]} onCopy={copy} onChange={edit=>{
         const base=snapshot(active);
         const boxes=base.boxes.map(box=>ids.includes(box.id)?{...box,...edit(box)}:box);

@@ -642,7 +642,6 @@ const ExpandedStickyNote: React.FC<ExpandedStickyNoteProps> = ({
       }}
       onFocusCapture={() => elevatePageZIndex(pageNumber)}
     >
-      {isSelected && <div data-annotation-selection-frame className="annotation-object-frame" style={{inset:-1/size.scale,borderWidth:1/size.scale,zIndex:99}}/>}
       {/* Eight native controls; the shared controller must leave resize to the paper. */}
       {canResize && (['nw','ne','sw','se','e','s','w','n'] as const).map(dir=><div key={dir}
         data-sticky-resize={dir} data-annotation-resize-handle

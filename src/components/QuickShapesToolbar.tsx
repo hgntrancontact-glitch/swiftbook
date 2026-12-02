@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowUpRight,Minus,Square,Shapes,Eraser,X,ChevronDown,Pencil,Highlighter,PencilRuler,Sparkles,Copy,Trash2} from 'lucide-react';
+import {ArrowUpRight,Minus,Square,Shapes,Eraser,X,ChevronDown,Pencil,Highlighter,PencilRuler,Sparkles} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import type {ActiveTool,QuickShapeTool} from '../types';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
@@ -24,8 +24,8 @@ const pens:{tool:ActiveTool;label:string;icon:typeof Pencil;smart?:boolean}[]=[
   {tool:'smart_highlighter',label:'Highlight thông minh',icon:Highlighter,smart:true},
 ];
 function ShapeToolIcon({icon:Icon,temporary,curved}:{icon:typeof ArrowUpRight;temporary?:boolean;curved?:boolean}) {
-  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 8 0 20 7"/>{Icon===ArrowUpRight&&<path d="M16 1.5 20 7 13.5 8" stroke="#000"/>}</svg>:Icon===ArrowUpRight?
-    <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4"/><path d="M12 4h8v8" stroke="#000"/></svg>:
+  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 8 0 20 7"/>{Icon===ArrowUpRight&&<path d="M16 1.5 20 7 13.5 8"/>}</svg>:Icon===ArrowUpRight?
+    <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4"/><path d="M12 4h8v8"/></svg>:
     <Icon className={className} size={24} strokeWidth={1.8} aria-hidden="true"/>;
   return temporary?<span className="drawing-temporary-icon" aria-hidden="true">{glyph('drawing-temporary-gold')}{glyph('drawing-temporary-black')}</span>:glyph();
 }
@@ -91,11 +91,13 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         data-active={activeTool===tool} title={label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}>
         <Icon size={24} strokeWidth={1.8}/>{smart && <Sparkles size={10} className="drawing-smart-sparkles"/>}
       </button>)}
-      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#6b7280'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
-        <svg width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M5.93 20.07a10 10 0 1 0-2.93-7.07M.9 10.9 3 13l2.1-2.1"/>
-          <text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="#f5c41a" stroke="none" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text>
-        </svg>
+      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#f5c41a'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
+        <span className="drawing-temporary-icon" style={{width:22,height:22}} aria-hidden="true">
+          {['drawing-temporary-gold','drawing-temporary-black'].map(className=><svg key={className} className={className} width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5.93 20.07a10 10 0 1 0-2.93-7.07M.9 10.9 3 13l2.1-2.1"/>
+          </svg>)}
+          <svg width="22" height="22" viewBox="0 0 26 26"><text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="#000" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text></svg>
+        </span>
       </button>}
       <span className="drawing-tools-divider"/>
       <div data-shared-drawing-controls className="drawing-shared-controls">
@@ -109,8 +111,6 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         <button type="button" className="drawing-tool-button drawing-line-control" title="Đổi nét liền/đứt" aria-label="Đổi nét liền hoặc nét đứt" aria-pressed={state.settings.dashStyle==='dashed'} onClick={()=>{state.updateSettings({dashStyle:state.settings.dashStyle==='solid'?'dashed':'solid'});setPopover(null);}}>
           <svg width="28" height="24" aria-hidden="true"><path d="M1 12H27" fill="none" stroke="#000" strokeWidth="1.8" strokeDasharray={state.settings.dashStyle==='dashed'?'2.8 2.8':undefined}/></svg>
         </button>
-        {state.groupDelete && <button type="button" className="drawing-tool-button" style={{color:'#dc2626'}} title="Xóa nhóm" aria-label="Xóa nhóm" onClick={state.groupDelete}><Trash2 size={20} strokeWidth={1.8}/></button>}
-        {state.groupCopy && <button type="button" className="drawing-tool-button" title="Sao chép nhóm" aria-label="Sao chép nhóm" onClick={state.groupCopy}><Copy size={20} strokeWidth={1.8}/></button>}
         <button type="button" className="drawing-tool-button drawing-close-control" title="Đóng thanh công cụ" aria-label="Đóng thanh công cụ" onClick={()=>{state.setOpen(false);state.setSelection(null);onActiveToolChange('select');}}><X size={24} strokeWidth={1.8}/></button>
       </div>
     </div>

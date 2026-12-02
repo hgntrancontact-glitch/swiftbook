@@ -12,6 +12,7 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   scopeId?: string;
   preserveAnchorGap?: boolean;
   preferredAbove?: boolean;
+  aboveSelection?: boolean;
   align?: 'left' | 'center';
   fitAnchorEdges?: boolean;
   constrainToPage?: boolean;
@@ -22,7 +23,7 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
 
 // Tool UI lives in screen coordinates; the annotation remains in page coordinates.
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
-  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
+  ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, aboveSelection = false, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     useLayoutEffect(() => {
       const toolbar = toolbarRef.current;
@@ -79,14 +80,18 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         toolbar.style.maxWidth = `${Math.max(1, (fitAnchorEdges || constrainToPage?limits.right-limits.left:window.innerWidth-16)) / scale}px`;
         const size = toolbar.getBoundingClientRect();
         const placement = placeAnnotationToolbar(bounds, { width: size.width / scale, height: size.height / scale },
-          limits, scale, preferredAbove, preserveAnchorGap, align, fitAnchorEdges);
+          limits, scale, aboveSelection || preferredAbove, aboveSelection || preserveAnchorGap, align, fitAnchorEdges);
         toolbar.style.left = `${snapUiPixel(Math.max(limits.left,Math.min(limits.right-size.width,placement.left+offsetX*scale)),dpr)/scale}px`;
-        toolbar.style.top = `${snapUiPixel(placement.top,dpr)/scale}px`;
+        toolbar.style.top = `${snapUiPixel(aboveSelection?Math.max(limits.top,placement.top):placement.top,dpr)/scale}px`;
         const highlightId=toolbar.dataset.highlightToolbar;
         const icon=highlightId?document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`):null;
         if(icon && paper){
+          const popup=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(highlightId!)}"]`);
+          const ink=[...page!.querySelectorAll<HTMLElement>('[data-highlight-height]')].map(el=>el.getBoundingClientRect());
+          const obstacles=[icon.getBoundingClientRect(),...ink];
+          if(popup?.style.visibility==='visible')obstacles.push(popup.getBoundingClientRect());
           const placed=placeOverlayNear({...bounds,width:bounds.right-bounds.left,height:bounds.bottom-bounds.top},size,
-            {left:limits.left,top:limits.top,width:limits.right-limits.left,height:limits.bottom-limits.top},[icon.getBoundingClientRect()],{left:parseFloat(toolbar.style.left)*scale,top:placement.top},5);
+            {left:limits.left,top:limits.top,width:limits.right-limits.left,height:limits.bottom-limits.top},obstacles,{left:parseFloat(toolbar.style.left)*scale,top:placement.top},5);
           toolbar.style.left=`${snapUiPixel(placed.left,dpr)/scale}px`;toolbar.style.top=`${snapUiPixel(placed.top,dpr)/scale}px`;
         }
 
@@ -113,6 +118,8 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       viewport?.addEventListener('pdf-zoom-frame', position);
       viewport?.addEventListener('pdf-viewport-pan', update);
       window.addEventListener('annotation-geometry-change', position);
+      const popupPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===toolbar.dataset.highlightToolbar) schedule();};
+      window.addEventListener('highlight-popup-positioned',popupPositioned);
       window.addEventListener('scroll', update, true);
       window.addEventListener('resize', update);
       position();
@@ -125,10 +132,11 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         resize.disconnect();
         mutation.disconnect();
         window.removeEventListener('annotation-geometry-change', position);
+        window.removeEventListener('highlight-popup-positioned',popupPositioned);
         window.removeEventListener('scroll', update, true);
         window.removeEventListener('resize', update);
       };
-    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale, offsetX]);
+    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, aboveSelection, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale, offsetX]);
 
     return createPortal(
       <div {...props} ref={node => {

@@ -208,9 +208,10 @@ test('one Noto Sans control strip shares colour, dash and eraser while Highlight
     await h.click('Mũi tên, Line và khung');
     const doc=h.dom.window.document;
     assert.equal(doc.querySelectorAll('[data-shared-drawing-controls]').length,1);
-    assert.equal(doc.querySelectorAll('[aria-label="Thời gian hình tạm"] svg').length,1);
+    assert.equal(doc.querySelectorAll('[aria-label="Thời gian hình tạm"] text').length,1);
+    assert.equal(doc.querySelector('[aria-label="Thời gian hình tạm"] text')!.getAttribute('fill'),'#000');
     assert.equal((doc.querySelector('[aria-label="Mũi tên"]') as HTMLElement).style.color,'rgb(0, 0, 0)');
-    assert.equal(doc.querySelectorAll('.drawing-temporary-icon').length,3);
+    assert.equal(doc.querySelectorAll('.drawing-temporary-icon').length,4);
     for(const icon of doc.querySelectorAll('.drawing-temporary-icon')) {
       const gold=icon.querySelector('.drawing-temporary-gold')!,black=icon.querySelector('.drawing-temporary-black')!;
       assert.equal(h.dom.window.getComputedStyle(gold).color,'rgb(245, 196, 26)');
@@ -218,6 +219,7 @@ test('one Noto Sans control strip shares colour, dash and eraser while Highlight
       assert.equal(h.dom.window.getComputedStyle(gold).opacity,'1');
       assert.ok(!h.dom.window.getComputedStyle(gold).maskImage.includes('gradient'));
       assert.ok(h.dom.window.getComputedStyle(black).maskImage.includes('linear-gradient'));
+      for(const path of icon.querySelectorAll('path'))assert.equal(path.getAttribute('stroke'),null); // arrow heads inherit their own gold/black layer
       assert.equal(gold.innerHTML,black.innerHTML);
       assert.equal(h.dom.window.getComputedStyle(gold).gridArea,h.dom.window.getComputedStyle(black).gridArea);
     }

@@ -255,3 +255,20 @@ test('clicking or dragging an existing text Highlight never starts movement or a
   assert.equal(h.doc.querySelector('[data-annotation-group-frame]'),null);
  } finally {await h.dispose();}
 });
+
+test('homogeneous drawing groups always have floating Delete/Copy above the frame, even when a drawing editor is open',async()=>{
+ const h=await harness();try {
+  await act(async()=>h.model.ctx.store.add({...fixture().drawings[1],id:'another-arrow'},'doc',7));
+  await h.pointer(h.element('q'),'pointerdown',500,560,{shiftKey:true});
+  await h.pointer(h.element('another-arrow'),'pointerdown',600,560,{shiftKey:true});
+  const toolbar=h.doc.querySelector<HTMLElement>('.annotation-group-toolbar')!;
+  assert.ok(toolbar);assert.deepEqual([...toolbar.querySelectorAll('button')].map(el=>el.getAttribute('aria-label')),['Xóa nhóm','Sao chép nhóm']);
+  toolbar.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,right:70,bottom:40,width:70,height:40,toJSON(){}});
+  h.dom.window.dispatchEvent(new h.dom.window.Event('resize'));
+  const frame=h.doc.querySelector<HTMLElement>('[data-annotation-group-frame]')!;
+  assert.ok(parseFloat(toolbar.style.top)+40<parseFloat(frame.style.top));
+  assert.equal(h.doc.querySelector('[data-drawing-tools-panel] [aria-label="Sao chép nhóm"]'),null);
+  await h.click('Sao chép nhóm');assert.equal(h.model.doc.selectedIds.length,2);
+  assert.equal(h.model.ctx.temporary.length,2);assert.equal(h.model.doc.drawings.length,3);
+ } finally {await h.dispose();}
+});

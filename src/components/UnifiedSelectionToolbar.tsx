@@ -293,7 +293,6 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
   const [activePopup, setActivePopup] = useState<'color' | 'size' | 'format' | 'link' | null>(null);
   const [linkUrl,setLinkUrl] = useState('');
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const isAboveRef = useRef<boolean | undefined>(undefined);
   const isDraggingRef = useRef<boolean>(false);
 
   // Keep references to latest props in refs to avoid recreating callbacks
@@ -396,46 +395,11 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
     const tbHeight = tbEl ? tbEl.offsetHeight : 42;
 
     const GAP_BOX_TB = 10;
-    const GAP_TB_SUB = 8;
     const MARGIN = 10;
-    const PREDICTED_SUBMENU_HEIGHT = 280;
-
-    const totalAboveNeeded = tbHeight + GAP_BOX_TB + GAP_TB_SUB + PREDICTED_SUBMENU_HEIGHT + MARGIN;
-    const totalBelowNeeded = tbHeight + GAP_BOX_TB + GAP_TB_SUB + PREDICTED_SUBMENU_HEIGHT + MARGIN;
-
-    const spaceAbove = minTop - headerBottom;
-    const spaceBelow = bottomLimit - maxBottom;
-
-    let isAbove = isAboveRef.current;
-    if (isAbove === undefined) {
-      if (spaceAbove >= totalAboveNeeded) {
-        isAbove = true;
-      } else if (spaceBelow >= totalBelowNeeded) {
-        isAbove = false;
-      } else {
-        isAbove = spaceAbove >= spaceBelow;
-      }
-    } else if (isAbove) {
-      const hysteresisMargin = 16;
-      if (spaceAbove < totalAboveNeeded - hysteresisMargin && spaceBelow > spaceAbove) {
-        isAbove = false;
-      } else {
-        isAbove = true;
-      }
-    } else {
-      const hysteresisMargin = 16;
-      if (
-        spaceAbove >= totalAboveNeeded + hysteresisMargin ||
-        (spaceAbove > spaceBelow && spaceBelow < totalBelowNeeded - hysteresisMargin)
-      ) {
-        isAbove = true;
-      } else {
-        isAbove = false;
-      }
-    }
-    isAboveRef.current = isAbove;
-
-    let targetTop = isAbove ? minTop - tbHeight - GAP_BOX_TB : maxBottom + GAP_BOX_TB;
+    // Group actions belong above the selection. Submenu height must not
+    // push the whole toolbar below the objects; submenus fit independently.
+    const isAbove = true;
+    let targetTop = minTop - tbHeight - GAP_BOX_TB;
     if (targetTop < headerBottom + MARGIN) {
       targetTop = headerBottom + MARGIN;
     } else if (targetTop + tbHeight > Math.min(bottomLimit,viewLimits.bottom) - MARGIN) {
@@ -559,7 +523,6 @@ export const UnifiedSelectionToolbar: React.FC<UnifiedSelectionToolbarProps> = (
 
   useLayoutEffect(() => {
     if (!isVisibleGroup) {
-      isAboveRef.current = undefined;
       return;
     }
     updatePosition();
