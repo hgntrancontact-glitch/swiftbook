@@ -78,6 +78,20 @@ test('Shift selects mixed types inside one gold frame and moves them together wi
   } finally {await h.dispose();}
 });
 
+test('Shift selects or toggles inner members through the group drag surface in any order',async()=>{
+ const h=await harness();try{
+  await h.pointer(h.element('b'),'pointerdown',100,100,{shiftKey:true});
+  await h.pointer(h.element('n'),'pointerdown',100,100,{shiftKey:true});
+  for(const id of ['q','t','d','q']){
+   const hit=h.doc.querySelector('[data-annotation-group-drag]')!;
+   h.doc.elementsFromPoint=()=>[hit as Element,h.element(id),h.doc.body];
+   await h.pointer(hit,'pointerdown',200,200,{shiftKey:true});
+  }
+  assert.deepEqual(new Set(h.model.doc.selectedIds),new Set(['b','n','t','d']));
+  assert.equal(h.model.doc.pastStates.length,0);
+ }finally{await h.dispose();}
+});
+
 test('Option duplicates a mixed group; Delete respects editors, deletes all selected copies and is undoable',async()=>{
   const h=await harness();try {
     const original=fixture();await h.selectAll();

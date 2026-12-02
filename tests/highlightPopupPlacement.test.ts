@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {highlightPopupRoom,highlightPopupScale,placeHighlightPopup,highlightEdgeRows} from '../src/utils/highlightPopupPlacement';
+import {highlightPopupDropPage,highlightPopupRoom,highlightPopupScale,placeHighlightPopup,highlightEdgeRows,placeHighlightToolbar} from '../src/utils/highlightPopupPlacement';
 import {overlaysOverlap,placeOverlayNear} from '../src/utils/overlayPlacement';
 
 const page={left:100,top:100,width:600,height:800};
@@ -51,4 +51,32 @@ test('zoom-out shrinks the UI unit continuously, keeping the same text width and
     assert.ok(Math.abs(popup.width/unit-360)<1e-8);
     assert.ok(popup.top+popup.height<=icon.top-6*unit+1e-8);
   }
+});
+
+test('toolbar prefers below-left when it fits; a short final row can yield to the previous row right-hand space',()=>{
+ const rows=[{left:100,top:480,width:280,height:15},{left:100,top:510,width:60,height:15}];
+ const icon={left:150,top:520,width:22,height:22};
+ const other=placeHighlightToolbar(rows,{width:260,height:120},page,[icon],10);
+ assert.ok(other.left>=380 && other.top>=495);
+ assert.equal(overlaysOverlap(other,icon,4),false);
+ const longRows=[rows[0],{...rows[1],width:360}],longIcon={...icon,left:450};
+ const left=placeHighlightToolbar(longRows,{width:260,height:120},page,[longIcon],10);
+ assert.equal(left.left,100);assert.equal(left.top,535);
+});
+
+test('popup drop transfers only a strict majority to one complete page, including book spreads and gaps',()=>{
+ const a={left:0,top:0,width:600,height:800,page:1},b={...a,top:820,page:2},c={...a,left:620,page:3};
+ assert.equal(highlightPopupDropPage({left:100,top:770,width:200,height:100},a,[a,b]),a); // exactly 50% on B
+ assert.equal(highlightPopupDropPage({left:100,top:771,width:200,height:100},a,[a,b]),b);
+ assert.equal(highlightPopupDropPage({left:100,top:750,width:200,height:100},a,[a,b]),a);
+ assert.equal(highlightPopupDropPage({left:571,top:100,width:100,height:100},a,[a,c]),c);
+});
+
+test('popup layout uses full page bounds so scroll translation preserves dimensions and page-relative position',()=>{
+ const icon={left:400,top:220,width:24,height:24},size={width:300,height:500};
+ const initial=placeHighlightPopup(icon,size,page,'above',6);
+ for(const dy of [-500,-150,60,300]){
+  const moved=placeHighlightPopup({...icon,top:icon.top+dy},size,{...page,top:page.top+dy},'above',6);
+  assert.deepEqual({...moved,top:moved.top-dy},initial);
+ }
 });

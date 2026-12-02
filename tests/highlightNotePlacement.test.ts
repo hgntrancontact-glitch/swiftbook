@@ -17,6 +17,10 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
   Object.defineProperty(dom.window.HTMLElement.prototype,'offsetHeight',{get(){return 100;}});
   let pageTop=-1200;
   dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
+    if(this.hasAttribute('data-highlight-note-icon')) {
+      const badge=this.parentElement!,left=parseFloat(badge.style.left)||0,top=parseFloat(badge.style.top)||0,width=parseFloat(this.style.width)||20,height=width;
+      return {left,top,width,height,right:left+width,bottom:top+height,x:left,y:top,toJSON(){}};
+    }
     if(this.hasAttribute('data-highlight-note-preview')) {
       const scale=Number(this.style.getPropertyValue('--highlight-ui-scale')) || 1;
       return {left:0,top:0,right:236*scale,bottom:100*scale,width:236*scale,height:100*scale,x:0,y:0,toJSON(){}};
@@ -94,7 +98,10 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     assert.equal(model.note.notePopupScale,1.1);assert.ok(parseFloat(popup().style.width)>parseFloat(width));
     assert.equal(icon().style.width,iconSize);assert.equal(JSON.stringify(model.note.rects),rects);
     await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);assert.equal(model.note.notePopupControlsOpen,false);
+    const beforeScroll={width:popup().style.width,height:popup().style.height,top:parseFloat(popup().style.top)};
     pageTop=-250;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
+    assert.equal(popup().style.width,beforeScroll.width);assert.equal(popup().style.height,beforeScroll.height);
+    assert.ok(Math.abs(parseFloat(popup().style.top)-beforeScroll.top+350)<1);
     assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
     await act(async()=>model.select(true));await flush();
     assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);

@@ -1,4 +1,4 @@
-import type {OverlayRect} from './overlayPlacement';
+import {overlaysOverlap,placeOverlayNear,type OverlayRect} from './overlayPlacement';
 
 export type NoteSide = 'above' | 'below';
 const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(Math.max(min,max),value));
@@ -33,4 +33,36 @@ export function highlightEdgeRows(rects:Array<OverlayRect>) {
     return {left,top,width:Math.max(...parts.map(r=>r.left+r.width))-left,height:Math.max(...parts.map(r=>r.top+r.height))-top};
   };
   return {first:row(sorted[0]),last:row(sorted[sorted.length-1])};
+}
+
+export function highlightRows(rects:OverlayRect[]) {
+  const remaining=[...rects],rows:OverlayRect[]=[];
+  while(remaining.length){const row=highlightEdgeRows(remaining).first;rows.push(row);
+    for(let i=remaining.length-1;i>=0;i--)if(Math.abs(remaining[i].top-row.top)<=Math.max(1,Math.min(remaining[i].height,row.height)*.4))remaining.splice(i,1);
+  }
+  return rows;
+}
+
+/** Prefer below-left, even for a left-hand icon. Only try another line when
+ * the actual toolbar cannot fit there without covering ink or another panel. */
+export function placeHighlightToolbar(rects:OverlayRect[],size:{width:number;height:number},page:OverlayRect,obstacles:OverlayRect[],gap:number) {
+  const rows=highlightRows(rects),last=rows.at(-1)!;
+  const width=Math.min(size.width,page.width),height=Math.min(size.height,page.height);
+  const candidate=(x:number,y:number)=>({left:clamp(x,page.left,page.left+page.width-width),top:y,width,height});
+  const preferred=candidate(last.left,last.top+last.height+gap);
+  const fits=(r:OverlayRect)=>r.top>=page.top && r.top+r.height<=page.top+page.height && ![...rects,...obstacles].some(o=>overlaysOverlap(r,o,4));
+  if(fits(preferred))return preferred;
+  for(const row of [...rows].reverse()){
+    const beside=candidate(row.left+row.width+gap,row.top+row.height+gap);
+    if(fits(beside))return beside;
+  }
+  return placeOverlayNear(last,{width,height},page,[...obstacles,...rects],preferred,4,true,{width:200*gap/10,height:84*gap/10});
+}
+
+/** A drop can change the popup's page, but only a strict majority transfers it.
+ * Never use the visible viewport or a union of pages as a placement boundary. */
+export function highlightPopupDropPage<T extends OverlayRect>(popup:OverlayRect,current:T,pages:T[]):T {
+  const area=Math.max(1,popup.width*popup.height);
+  return pages.find(p=>Math.max(0,Math.min(p.left+p.width,popup.left+popup.width)-Math.max(p.left,popup.left))*
+    Math.max(0,Math.min(p.top+p.height,popup.top+popup.height)-Math.max(p.top,popup.top))/area>.5) || current;
 }

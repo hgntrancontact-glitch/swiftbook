@@ -3,12 +3,12 @@ const right=(r:OverlayRect)=>r.left+r.width,bottom=(r:OverlayRect)=>r.top+r.heig
 export function overlaysOverlap(a:OverlayRect,b:OverlayRect,gap=0){return a.left<right(b)+gap && right(a)+gap>b.left && a.top<bottom(b)+gap && bottom(a)+gap>b.top;}
 /** Search all free sides, keeping the icon (first obstacle) accessible. Popup
  * cards may wrap/shrink when no full-sized card fits near the anchor. */
-export function placeOverlayNear(anchor:OverlayRect,size:{width:number;height:number},limits:OverlayRect,obstacles:OverlayRect[],preferred?:{left:number;top:number},gap=5,allowResize=false):OverlayRect {
+export function placeOverlayNear(anchor:OverlayRect,size:{width:number;height:number},limits:OverlayRect,obstacles:OverlayRect[],preferred?:{left:number;top:number},gap=5,allowResize=false,minimum={width:120,height:40}):OverlayRect {
  const width=Math.min(size.width,limits.width),height=Math.min(size.height,limits.height);
  const sizes=[{width,height}];
  if(allowResize)for(const o of obstacles){
-  for(const available of [o.left-limits.left-gap,right(limits)-right(o)-gap])if(available>=Math.min(120,width))sizes.push({width:Math.min(width,available),height});
-  for(const available of [o.top-limits.top-gap,bottom(limits)-bottom(o)-gap])if(available>=Math.min(40,height))sizes.push({width,height:Math.min(height,available)});
+  for(const available of [o.left-limits.left-gap,right(limits)-right(o)-gap])if(available>=Math.min(minimum.width,width))sizes.push({width:Math.min(width,available),height});
+  for(const available of [o.top-limits.top-gap,bottom(limits)-bottom(o)-gap])if(available>=Math.min(minimum.height,height))sizes.push({width,height:Math.min(height,available)});
  }
  const candidates=sizes.flatMap(size=>{
   const {width,height}=size,clampX=(x:number)=>Math.max(limits.left,Math.min(right(limits)-width,x)),clampY=(y:number)=>Math.max(limits.top,Math.min(bottom(limits)-height,y));

@@ -1,5 +1,4 @@
-import {highlightEdgeRows} from '../utils/highlightPopupPlacement';
-import {placeOverlayNear} from '../utils/overlayPlacement';
+import {highlightRows,placeHighlightToolbar} from '../utils/highlightPopupPlacement';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -52,45 +51,35 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         const portrait=!!paper && paper.height>paper.width;
         const highlightId=toolbar.dataset.highlightToolbar;
         if(highlightId && paper){
-          const {first,last}=highlightEdgeRows(rects);
+          const rows=highlightRows(rects),last=rows.at(-1)!;
           const icon=document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`);
           const popup=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(highlightId)}"]`);
-          const popupFirst=toolbar.dataset.highlightPopupFirst==='true';
-          const left=Math.max(paper.left+4,(viewport?.left || 0)+4),right=Math.min(paper.right-4,viewport?.right || window.innerWidth);
-          const baseScale=uiScale*noteUiZoom(zoom,portrait);
-          let scale=Math.min(baseScale,Math.max(1,right-left)/300);
-          let x=Math.max(left,Math.min(right-300*scale,(popupFirst?first:last).left));
-          // Once a lower popup docks, keep a predictable adjacent slot rather
-          // than alternately pushing the toolbar and popup around each other.
-          if(!popupFirst && popup?.dataset.popupDocked==='true' && popup.style.visibility==='visible')
-            scale=Math.min(scale,Math.max(1,right-x-6)*.5/300);
-          toolbar.dataset.highlightBaseWidth=String(300*baseScale);
+          // Fit to the complete paper, never its currently visible slice. Scroll
+          // translates the layout; it cannot resize or move either panel.
+          const limits={left:paper.left+4,top:paper.top+4,width:paper.width-8,height:paper.height-8};
+          const scale=Math.min(uiScale*noteUiZoom(zoom,portrait),Math.max(1,limits.width)/300);
           toolbar.dataset.annotationToolbarScale=String(scale);
           toolbar.style.transform='';toolbar.style.zoom=String(scale);
-          toolbar.style.width='300px';toolbar.style.maxWidth=`${(right-left)/scale}px`;
-          toolbar.style.maxHeight='none';toolbar.style.overflowY='auto';toolbar.style.overflowX='hidden';
-          const gap=10*scale;
+          toolbar.style.display='flex';toolbar.style.flexDirection='column';toolbar.style.flexWrap='nowrap';
+          toolbar.style.width='300px';toolbar.style.maxWidth=`${limits.width/scale}px`;
+          toolbar.style.height='';toolbar.style.maxHeight='none';toolbar.style.overflow='hidden';
+          const content=toolbar.querySelector<HTMLElement>('[data-highlight-toolbar-body]');
+          if(content){content.style.maxHeight='none';content.style.flex='0 1 auto';}
           let size=toolbar.getBoundingClientRect();
-          let y=last.top+last.height+gap;
-          if(!popupFirst && icon?.dataset.popupDirection==='below')y=Math.max(y,icon.getBoundingClientRect().bottom+6*scale);
-          if(popupFirst){
-            let top=Math.max(paper.top+4,topLimit);
-            if(first.top-gap-top<84*scale)top=topLimit;
-            const available=Math.max(1,first.top-gap-top);
-            if(size.height>available){toolbar.style.width=`${Math.min(480,(right-left)/scale)}px`;size=toolbar.getBoundingClientRect();}
-            toolbar.style.maxHeight=`${Math.max(1,available)/scale}px`;size=toolbar.getBoundingClientRect();
-            x=Math.max(left,Math.min(right-size.width,first.left));y=first.top-gap-size.height;
-            const obstacles=icon?[icon.getBoundingClientRect()]:[];
-            if(popup?.style.visibility==='visible')obstacles.push(popup.getBoundingClientRect());
-            // A pinned upper popup may occupy the paper's whole upper band.
-            // The reading gutter to its left is still usable for the toolbar.
-            const searchLeft=Math.max(4,(viewport?.left || 0)+4);
-            const placed=placeOverlayNear(first,size,{left:searchLeft,top,width:right-searchLeft,height:available},obstacles,{left:x,top:y},4,true);
-            toolbar.style.width=`${placed.width/scale}px`;toolbar.style.maxHeight=`${placed.height/scale}px`;
-            x=placed.left;y=placed.top;
-          }else{
-            toolbar.style.maxHeight=`${Math.max(44*scale,Math.min(paper.bottom-4,bottomLimit)-y)/scale}px`;
+          const gap=10*scale,available=paper.bottom-4-last.top-last.height-gap;
+          if(size.height>available){
+            toolbar.style.width=`${Math.min(420,limits.width/scale)}px`;
+            size=toolbar.getBoundingClientRect();
           }
+          const obstacles=icon?[icon.getBoundingClientRect()]:[];
+          // A pinned/manual popup has priority at its existing position. An
+          // automatically docked popup instead yields to this fixed toolbar.
+          if(popup?.closest<HTMLElement>('[data-highlight-note-overlay]')?.dataset.highlightNoteOpen==='true' && toolbar.dataset.highlightPopupFirst==='true')obstacles.push(popup.getBoundingClientRect());
+          const desired={width:size.width,height:Math.min(size.height,420*scale,available>=84*scale?available:limits.height)};
+          const placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap);
+          toolbar.style.width=`${placed.width/scale}px`;
+          toolbar.style.maxHeight=`${placed.height/scale}px`;
+          const x=placed.left,y=placed.top;
           toolbar.style.left=`${snapUiPixel(x,(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y,(window.devicePixelRatio || 1))/scale}px`;
           toolbar.style.visibility=bounds.bottom<=topLimit || bounds.top>=bottomLimit || bounds.right<=(viewport?.left || 0) || bounds.left>=(viewport?.right || window.innerWidth)?'hidden':'visible';
           window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId,highlightId}}));

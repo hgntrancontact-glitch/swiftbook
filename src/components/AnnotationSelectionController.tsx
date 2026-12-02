@@ -264,7 +264,13 @@ export function AnnotationSelectionController(props:Props) {
       const {docs,activeTool,onSelect,ctx,disabled}=latest.current;
       if(disabled || event.button!==0 || drag.current)return;
       blockedClick.current=false;suppressMouseUp.current=false;marquee.current=null;
-      const target=event.target instanceof Element?event.target:null;
+      let target=event.target instanceof Element?event.target:null;
+      // The group's empty-area drag surface must not swallow Shift-clicks on
+      // unselected objects inside its bounding box (e.g. selecting rows 1,4,2,3).
+      if(event.shiftKey && target?.closest('[data-annotation-group-frame]')){
+        target=(document.elementsFromPoint(event.clientX,event.clientY).find(el=>!ui(el) && surface(el)) || null);
+        if(!target){event.preventDefault();event.stopImmediatePropagation();blockedClick.current=true;return;}
+      }
       if(target?.closest('.box-handle, .ft-resize-handle, [title^="Kéo co giãn góc"], [data-annotation-resize-handle]')) {
         restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();
         document.body.setAttribute('data-annotation-resizing','true');
