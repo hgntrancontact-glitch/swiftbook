@@ -202,6 +202,7 @@ export function AnnotationSelectionController(props:Props) {
     const box=measure(ids);if(!box)return;
     drag.current={docId:doc.id,pointer:event.pointerId,x:event.clientX,y:event.clientY,lastX:event.clientX,lastY:event.clientY,ids,base,pages,measured,bounds:box,
       clones:event.altKey?Object.fromEntries(ids.map(id=>[id,`annotation_${crypto.randomUUID()}`])):undefined,corner,moved:false};
+    (document.activeElement as HTMLElement)?.blur?.();
     if(corner!==undefined){document.body.setAttribute('data-annotation-resizing','true');beginAnnotationInteraction(ids,'resize');}
     blockedClick.current=true;
     if(corner===undefined && ids.length===1) {
@@ -445,6 +446,8 @@ export function AnnotationSelectionController(props:Props) {
   return createPortal(<div className="annotation-group-ui noto-ui" data-quick-shape-ui>
     <div ref={members} aria-hidden="true"/>
     {!singleNative && <div ref={groupFrame} data-annotation-group-frame data-annotation-selection-frame data-annotation-owners={ids.join(' ')} style={{position:'fixed',zIndex:89000,visibility:'hidden',border:'1px solid #f5c41a',pointerEvents:'none'}}>
+      {ids.length>1 && <div data-annotation-group-drag aria-label="Di chuyển vùng chọn" style={{position:'absolute',inset:0,pointerEvents:'auto',cursor:'move',touchAction:'none'}}
+        onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids);}}/>}
       {ids.length>1 && [0,1,2,3].map(side=><div key={side} aria-label="Di chuyển nhóm" style={{position:'absolute',pointerEvents:'auto',cursor:'move',...(side%2===0?{left:0,right:0,height:8,...(side===0?{top:-4}:{bottom:-4})}:{top:0,bottom:0,width:8,...(side===1?{right:-4}:{left:-4})})}}
         onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids);}}/>)}
       {ids.length>1 && [0,1,2,3].map(corner=><button key={corner} aria-label={`Đổi kích thước nhóm góc ${corner+1}`} className="annotation-selection-handle" style={{position:'absolute',background:'#fff',border:'1px solid #f5c41a',pointerEvents:'auto',left:corner===0 || corner===3?-.5:undefined,right:corner===1 || corner===2?-.5:undefined,top:corner<2?-.5:undefined,bottom:corner>=2?-.5:undefined,transform:`translate(${corner===0 || corner===3?'-50%':'50%'},${corner<2?'-50%':'50%'})`,cursor:corner%2?'nesw-resize':'nwse-resize'}}

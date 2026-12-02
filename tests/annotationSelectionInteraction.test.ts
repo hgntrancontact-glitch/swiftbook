@@ -272,3 +272,17 @@ test('homogeneous drawing groups always have floating Delete/Copy above the fram
   assert.equal(h.model.ctx.temporary.length,2);assert.equal(h.model.doc.drawings.length,3);
  } finally {await h.dispose();}
 });
+
+test('the empty area of a copied group moves its copies and keeps selection/history without touching originals',async()=>{
+ const h=await harness();try {
+  await h.selectAll();await h.click('Sao chép nhóm');
+  const ids=[...h.model.doc.selectedIds],before=annotationSnapshot(h.model.doc),history=h.model.doc.pastStates.length;
+  await act(async()=>h.doc.querySelector<HTMLTextAreaElement>('textarea')!.focus());
+  const area=h.doc.querySelector('[data-annotation-group-drag]')!;assert.ok(area);
+  await h.pointer(area,'pointerdown',300,300);await h.pointer(h.dom.window,'pointermove',320,315);await h.flush();await h.pointer(h.dom.window,'pointerup',320,315);
+  assert.deepEqual(h.model.doc.selectedIds,ids);assert.equal(h.model.doc.pastStates.length,history+1);
+  assert.equal(h.doc.activeElement,h.doc.body);
+  for(const {item,kind} of annotationEntries(before).filter(({item})=>!ids.includes(item.id)))assert.deepEqual((h.model.doc[kind] as any[]).find(x=>x.id===item.id),item);
+  assert.ok(h.model.doc.boxes.find(b=>ids.includes(b.id))!.x>before.boxes.find(b=>ids.includes(b.id))!.x);
+ } finally {await h.dispose();}
+});

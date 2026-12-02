@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {highlightPopupRoom,highlightPopupScale,placeHighlightPopup} from '../src/utils/highlightPopupPlacement';
-import {overlaysOverlap} from '../src/utils/overlayPlacement';
+import {highlightPopupRoom,highlightPopupScale,placeHighlightPopup,highlightEdgeRows} from '../src/utils/highlightPopupPlacement';
+import {overlaysOverlap,placeOverlayNear} from '../src/utils/overlayPlacement';
 
 const page={left:100,top:100,width:600,height:800};
 test('Highlight popup stays on the icon side and extends left, shifting horizontally only at paper edges',()=>{
@@ -12,6 +12,20 @@ test('Highlight popup stays on the icon side and extends left, shifting horizont
     assert.equal(popup.top,side==='above'?450-6-180:474+6);
     assert.equal(overlaysOverlap(popup,icon),false);
   }
+});
+
+test('toolbar anchors use the last visual line left edge, including unordered and fragmented PDF text',()=>{
+ const {first,last}=highlightEdgeRows([{left:200,top:180,width:50,height:12},{left:90,top:140,width:80,height:12},
+   {left:120,top:180,width:60,height:12},{left:100,top:160,width:190,height:12}]);
+ assert.deepEqual(first,{left:90,top:140,width:80,height:12});assert.deepEqual(last,{left:120,top:180,width:130,height:12});
+});
+test('a popup dropped onto ink/icon/toolbar settles at the nearest non-overlapping position on either side',()=>{
+ const icon={left:350,top:300,width:24,height:24},ink={left:180,top:330,width:300,height:20},toolbar={left:180,top:360,width:180,height:120};
+ for(const desired of [{left:340,top:300},{left:200,top:340},{left:200,top:380}]){
+  const placed=placeOverlayNear(icon,{width:140,height:90},page,[icon,ink,toolbar],desired,4,true);
+  for(const obstacle of [icon,ink,toolbar])assert.ok(!overlaysOverlap(placed,obstacle));
+  assert.ok(Math.hypot(placed.left-desired.left,placed.top-desired.top)<200);
+ }
 });
 test('limited vertical room clips height for scrolling instead of flipping; dragging follows the requested position within its side',()=>{
   const icon={left:400,top:180,width:24,height:24};

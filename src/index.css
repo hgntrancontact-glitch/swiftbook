@@ -483,3 +483,9 @@ body[data-annotation-mixed] [data-drawing-tools-panel] {visibility:hidden !impor
 [data-annotation-controls-hidden] {visibility:hidden !important;pointer-events:none !important;}
 
 .annotation-object-frame {position:absolute;box-sizing:border-box;border:1px solid #f5c41a;border-radius:0;pointer-events:none;}
+
+.highlight-note-scroll {overflow-y:scroll;scrollbar-width:thin;scrollbar-color:#b5b5b5 #303030;scrollbar-gutter:stable;}
+.highlight-note-scroll::-webkit-scrollbar {width:8px;}
+.highlight-note-scroll::-webkit-scrollbar-track {background:#303030;border-radius:4px;}
+.highlight-note-scroll::-webkit-scrollbar-thumb {background:#b5b5b5;border-radius:4px;}
+[data-highlight-note-popup-frame]:not([data-scrollable="true"]) [data-highlight-scroll-hint] {visibility:hidden;}

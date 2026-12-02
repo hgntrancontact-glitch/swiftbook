@@ -209,9 +209,10 @@ test('one Noto Sans control strip shares colour, dash and eraser while Highlight
     const doc=h.dom.window.document;
     assert.equal(doc.querySelectorAll('[data-shared-drawing-controls]').length,1);
     assert.equal(doc.querySelectorAll('[aria-label="Thời gian hình tạm"] text').length,1);
-    assert.equal(doc.querySelector('[aria-label="Thời gian hình tạm"] text')!.getAttribute('fill'),'#000');
+    assert.equal(h.dom.window.getComputedStyle(doc.querySelector('[aria-label="Thời gian hình tạm"]')!).color,'rgb(107, 114, 128)');
+    assert.equal(doc.querySelector('[aria-label="Thời gian hình tạm"] text')!.getAttribute('fill'),'currentColor');
     assert.equal((doc.querySelector('[aria-label="Mũi tên"]') as HTMLElement).style.color,'rgb(0, 0, 0)');
-    assert.equal(doc.querySelectorAll('.drawing-temporary-icon').length,4);
+    assert.equal(doc.querySelectorAll('.drawing-temporary-icon').length,3);
     for(const icon of doc.querySelectorAll('.drawing-temporary-icon')) {
       const gold=icon.querySelector('.drawing-temporary-gold')!,black=icon.querySelector('.drawing-temporary-black')!;
       assert.equal(h.dom.window.getComputedStyle(gold).color,'rgb(245, 196, 26)');

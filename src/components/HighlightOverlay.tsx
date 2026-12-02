@@ -1,4 +1,4 @@
-import {Maximize2,Minimize2} from 'lucide-react';
+import {Maximize2,Minimize2,RotateCcw} from 'lucide-react';
 import {PanelSizeControls} from './PanelSizeControls';
 import {noteSizeMultiplier} from '../utils/stickyNoteGeometry';
 import { HighlightNoteText } from './HighlightNoteText';
@@ -96,6 +96,18 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
 
   const [previewMode, setPreviewMode] = useState<'auto' | 'pinned' | 'transparent'>('auto');
+  const [popupFirstId,setPopupFirstId]=useState<string|null>(null);
+  const popupPositions=useRef(new Map<string,NonNullable<HighlightAnnotation['notePopupLayout']>>());
+  const openToolbar=(id:string)=>{
+    setPopupFirstId(hoveredNoteHlId===id && previewMode!=='auto'?id:null);
+    setActiveHighlightId(id);
+  };
+  const closeToolbar=()=>{
+    const placed=activeHighlightId && popupPositions.current.get(activeHighlightId);
+    if(activeHighlightId && placed?.automatic)onUpdateHighlight?.(activeHighlightId,{notePopupLayout:placed},true);
+    setActiveHighlightId(null);
+  };
+
   const previewHold=useRef<string|null>(null);
   const previewIdRef = useRef(hoveredNoteHlId);
   previewIdRef.current = hoveredNoteHlId;
@@ -178,12 +190,12 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       if (el?.closest?.('[data-highlight-note-overlay], .highlight-popup-toolbar, .highlight-note-preview, .sticky-note-paper') || el?.closest(`[data-annotation-id="${CSS.escape(activeHighlightId)}"]`)) {
         return;
       }
-      setActiveHighlightId(null);
+      closeToolbar();
       setEditingNote(null);
       setHoveredNoteHlId(null);
     };
 
-    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape' && !(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable=true],.sticky-note-paper'))){setActiveHighlightId(null);setHoveredNoteHlId(null);setEditingNote(null);}};
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape' && !(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable=true],.sticky-note-paper'))){closeToolbar();setHoveredNoteHlId(null);setEditingNote(null);}};
     window.addEventListener('keydown',escape);
     const timer = setTimeout(() => {
       window.addEventListener('mousedown', handleGlobalClickAway);
@@ -230,7 +242,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               e.stopPropagation();
               e.preventDefault();
               if(previewMode==='auto')setHoveredNoteHlId(null);
-              setActiveHighlightId(hl.id);
+              openToolbar(hl.id);
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
@@ -263,10 +275,11 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 onLeave={() => {
                   if (previewMode === 'auto' && !isPinching() && !noteInteraction.current && previewHold.current!==hl.id) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
                 }}
-                toolbarOpen={activeHighlightId===hl.id}
+                toolbarOpen={activeHighlightId===hl.id} popupFirst={popupFirstId===hl.id}
+                onPosition={layout=>popupPositions.current.set(hl.id,layout)}
                 onEdit={() => {
                   focusHighlight(hl.id);
-                  setActiveHighlightId(hl.id);
+                  openToolbar(hl.id);
                 }}
               >
                 {/* Quick note hover tooltip preview */}
@@ -285,8 +298,9 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                       style={{fontSize:'calc(11px * var(--highlight-ui-scale, 1))',gap:'calc(6px * var(--highlight-ui-scale, 1))',marginBottom:'calc(4px * var(--highlight-ui-scale, 1))',paddingBottom:'calc(4px * var(--highlight-ui-scale, 1))',borderBottomWidth:'calc(1px * var(--highlight-ui-scale, 1))'}}>
                       <MessageSquare size={11} className="fill-[#f5c41a]" style={{width:"1em",height:"1em"}} />
                       <span className={previewMode === 'transparent' ? 'text-neutral-950' : ''}>Ghi chú</span>
-                      <button type="button" aria-label="Xoá Highlight" title="Xoá Highlight" className="ml-auto p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();onDeleteHighlight(hl.id);}}><Trash2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
-                      <button type="button" aria-label={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} title={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();previewHold.current=hl.id;setActiveHighlightId(activeHighlightId===hl.id?null:hl.id);}}>{activeHighlightId===hl.id?<Minimize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>:<Maximize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>}</button>
+                      <button type="button" aria-label="Đặt lại vị trí popup" title="Đặt lại vị trí popup" className="ml-auto p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();window.dispatchEvent(new CustomEvent('highlight-popup-reset',{detail:{highlightId:hl.id}}));}}><RotateCcw size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
+                      <button type="button" aria-label="Xoá Highlight" title="Xoá Highlight" className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();onDeleteHighlight(hl.id);}}><Trash2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
+                      <button type="button" aria-label={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} title={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();previewHold.current=hl.id;activeHighlightId===hl.id?closeToolbar():openToolbar(hl.id);}}>{activeHighlightId===hl.id?<Minimize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>:<Maximize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>}</button>
                       <button type="button" className="p-0.5 rounded hover:bg-neutral-500/20 pointer-events-auto"
                         style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} data-highlight-note-mode="true"
                         title={previewMode === 'auto' ? 'Ghim hiển thị — giữ ghi chú khi rê chuột ra ngoài' : previewMode === 'pinned' ? 'Ghim trong suốt — nhìn nội dung PDF phía dưới' : 'Tự thu gọn — thu gọn khi rê chuột ra ngoài'}
@@ -301,13 +315,14 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                         style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}}
                         onClick={e => { e.stopPropagation(); closeNotePreview(); }}><X size={12} style={{width:'calc(12px * var(--highlight-ui-scale, 1))',height:'calc(12px * var(--highlight-ui-scale, 1))'}} /></button>
                     </div>
-                    <div data-highlight-note-body className="overflow-y-auto min-h-0">
+                    <div data-highlight-note-body aria-label="Nội dung ghi chú Highlight" tabIndex={0} className="highlight-note-scroll min-h-0">
                     <HighlightNoteText text={hl.note} style={{fontSize:'inherit'}} className={previewMode === 'transparent' ? 'text-neutral-950' : 'text-neutral-200'} />
                     <div className="text-[10.5px] text-neutral-400 mt-1.5 text-right italic" style={{fontSize:'calc(10.5px * var(--highlight-ui-scale, 1))',marginTop:'calc(6px * var(--highlight-ui-scale, 1))'}}>
                       Nhấp đúp chuột vào highlight để sửa
                     </div>
                     </div>
-                    <div className="flex justify-end mt-1 shrink-0" style={{marginTop:'calc(4px * var(--highlight-ui-scale, 1))'}}>
+                    <div className="flex justify-between items-center mt-1 shrink-0" style={{marginTop:'calc(4px * var(--highlight-ui-scale, 1))'}}>
+                      <span data-highlight-scroll-hint style={{fontSize:'calc(10px * var(--highlight-ui-scale, 1))'}} className="text-neutral-400">Cuộn để xem thêm ↓</span>
                       <PanelSizeControls open={hl.notePopupControlsOpen ?? true} onOpenChange={notePopupControlsOpen=>onUpdateHighlight?.(hl.id,{notePopupControlsOpen},true)} value={noteSizeMultiplier(hl.notePopupScale)} label="popup ghi chú"
                         onChange={notePopupScale=>onUpdateHighlight?.(hl.id,{notePopupScale},true)}/>
                     </div>
@@ -321,11 +336,11 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
         {/* Note & Color Popover Toolbar when Double-Clicked or Right-Clicked */}
         {activeHighlightId === hl.id && hl.rects.length > 0 && (
-          <AnnotationToolbar data-highlight-toolbar={hl.id}
+          <AnnotationToolbar data-highlight-toolbar={hl.id} data-highlight-popup-first={popupFirstId===hl.id || undefined}
             anchorId={`${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-0`}
             anchorIds={hl.rects.map((_, i) => `${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-${i}`)}
             scopeId={elevatedContainerId || `elevated-annotation-container-${pageNumber}`}
-            preserveAnchorGap offsetX={-24}
+            preserveAnchorGap
             align="left"
             preferredAbove={false}
             scaleWithPage
@@ -374,7 +389,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                   <Trash2 size={13} />
                 </button>
                 <button
-                  onClick={() => setActiveHighlightId(null)}
+                  onClick={closeToolbar}
                   className="text-neutral-400 hover:text-neutral-700 p-1 rounded hover:bg-neutral-100 cursor-pointer"
                 >
                   <X size={13} />

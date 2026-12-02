@@ -52,7 +52,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     assert.equal(icon().style.visibility,'hidden');
     pageTop=100;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(model.note.noteSide,'above');assert.equal(icon().dataset.popupDirection,'above');
-    assert.equal(parseFloat(badge().style.left),630);
+    assert.equal(parseFloat(badge().style.left),730); // body-level fixed overlay uses screen coordinates
     assert.equal(parseFloat(badge().style.width),20.7);assert.equal(parseFloat(badge().style.height),20.7);
     assert.ok(!badge().className.includes('bg-'));assert.ok(!badge().className.includes('border-'));
     assert.equal(parseFloat(icon().style.width),20.7);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));

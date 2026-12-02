@@ -87,6 +87,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
     boxId: string;
   } | null>(null);
   const hasMovedRef = useRef<boolean>(false);
+  const creation=useRef<{start:{x:number;y:number};box:{x:number;y:number;width:number;height:number}}|null>(null);
 
   const pageBoxes = [...boxes.filter((b) => b.pageNumber === pageNumber), ...(altGhost && altGhost.pageNumber === pageNumber ? [altGhost] : [])];
 
@@ -351,10 +352,12 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
     setIsDrawing(true);
     setDrawStart({ x, y });
     setCurrentBox({ x, y, width: 0, height: 0 });
+    creation.current={start:{x,y},box:{x,y,width:0,height:0}};
   };
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDrawing || !drawStart || !containerRef.current) return;
+  const handleMouseMove = (e: {clientX:number;clientY:number}) => {
+    if (!creation.current || !containerRef.current) return;
+    const drawStart=creation.current.start;
 
     const rect = containerRef.current.getBoundingClientRect();
     const currentX = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -366,10 +369,13 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
     const height = Math.abs(currentY - drawStart.y);
 
     setCurrentBox({ x, y, width, height });
+    creation.current.box={x,y,width,height};
   };
 
   const handleMouseUp = () => {
-    if (isDrawing && currentBox && (currentBox.width > 2 || currentBox.height > 2)) {
+    const currentBox=creation.current?.box;
+    creation.current=null;
+    if (currentBox && (currentBox.width > 2 || currentBox.height > 2)) {
       const activeBorderColor = boxConfig.color || activeColor || '#ef4444';
       const hasBg = boxConfig.hasBackground ?? true;
       onAddBox({
@@ -390,6 +396,16 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
     setDrawStart(null);
     setCurrentBox(null);
   };
+  const creationActions=useRef({move:handleMouseMove,finish:handleMouseUp});
+  creationActions.current={move:handleMouseMove,finish:handleMouseUp};
+  useEffect(()=>{
+    if(!isDrawing)return;
+    const move=(event:MouseEvent)=>creationActions.current.move(event);
+    const up=(event:MouseEvent)=>{creationActions.current.move(event);creationActions.current.finish();};
+    const stop=()=>creationActions.current.finish();
+    window.addEventListener('mousemove',move);window.addEventListener('mouseup',up,true);window.addEventListener('blur',stop);
+    return()=>{window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',up,true);window.removeEventListener('blur',stop);};
+  },[isDrawing]);
 
   const startDragBox = (e: React.MouseEvent, box: BoxAnnotation) => {
     e.stopPropagation();

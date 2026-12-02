@@ -1,3 +1,4 @@
+import {highlightEdgeRows} from '../utils/highlightPopupPlacement';
 import {placeOverlayNear} from '../utils/overlayPlacement';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
@@ -49,6 +50,53 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         const paper=page?.getBoundingClientRect();
         const zoom = scaleWithPage ? getAnnotationZoom(anchor) : 1;
         const portrait=!!paper && paper.height>paper.width;
+        const highlightId=toolbar.dataset.highlightToolbar;
+        if(highlightId && paper){
+          const {first,last}=highlightEdgeRows(rects);
+          const icon=document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`);
+          const popup=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(highlightId)}"]`);
+          const popupFirst=toolbar.dataset.highlightPopupFirst==='true';
+          const left=Math.max(paper.left+4,(viewport?.left || 0)+4),right=Math.min(paper.right-4,viewport?.right || window.innerWidth);
+          const baseScale=uiScale*noteUiZoom(zoom,portrait);
+          let scale=Math.min(baseScale,Math.max(1,right-left)/300);
+          let x=Math.max(left,Math.min(right-300*scale,(popupFirst?first:last).left));
+          // Once a lower popup docks, keep a predictable adjacent slot rather
+          // than alternately pushing the toolbar and popup around each other.
+          if(!popupFirst && popup?.dataset.popupDocked==='true' && popup.style.visibility==='visible')
+            scale=Math.min(scale,Math.max(1,right-x-6)*.5/300);
+          toolbar.dataset.highlightBaseWidth=String(300*baseScale);
+          toolbar.dataset.annotationToolbarScale=String(scale);
+          toolbar.style.transform='';toolbar.style.zoom=String(scale);
+          toolbar.style.width='300px';toolbar.style.maxWidth=`${(right-left)/scale}px`;
+          toolbar.style.maxHeight='none';toolbar.style.overflowY='auto';toolbar.style.overflowX='hidden';
+          const gap=10*scale;
+          let size=toolbar.getBoundingClientRect();
+          let y=last.top+last.height+gap;
+          if(!popupFirst && icon?.dataset.popupDirection==='below')y=Math.max(y,icon.getBoundingClientRect().bottom+6*scale);
+          if(popupFirst){
+            let top=Math.max(paper.top+4,topLimit);
+            if(first.top-gap-top<84*scale)top=topLimit;
+            const available=Math.max(1,first.top-gap-top);
+            if(size.height>available){toolbar.style.width=`${Math.min(480,(right-left)/scale)}px`;size=toolbar.getBoundingClientRect();}
+            toolbar.style.maxHeight=`${Math.max(1,available)/scale}px`;size=toolbar.getBoundingClientRect();
+            x=Math.max(left,Math.min(right-size.width,first.left));y=first.top-gap-size.height;
+            const obstacles=icon?[icon.getBoundingClientRect()]:[];
+            if(popup?.style.visibility==='visible')obstacles.push(popup.getBoundingClientRect());
+            // A pinned upper popup may occupy the paper's whole upper band.
+            // The reading gutter to its left is still usable for the toolbar.
+            const searchLeft=Math.max(4,(viewport?.left || 0)+4);
+            const placed=placeOverlayNear(first,size,{left:searchLeft,top,width:right-searchLeft,height:available},obstacles,{left:x,top:y},4,true);
+            toolbar.style.width=`${placed.width/scale}px`;toolbar.style.maxHeight=`${placed.height/scale}px`;
+            x=placed.left;y=placed.top;
+          }else{
+            toolbar.style.maxHeight=`${Math.max(44*scale,Math.min(paper.bottom-4,bottomLimit)-y)/scale}px`;
+          }
+          toolbar.style.left=`${snapUiPixel(x,(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y,(window.devicePixelRatio || 1))/scale}px`;
+          toolbar.style.visibility=bounds.bottom<=topLimit || bounds.top>=bottomLimit || bounds.right<=(viewport?.left || 0) || bounds.left>=(viewport?.right || window.innerWidth)?'hidden':'visible';
+          window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId,highlightId}}));
+          return;
+        }
+
         let scale = uiScale * (fitAnchorEdges ? boxToolbarZoom(zoom,portrait) : className?.includes('highlight-popup-toolbar') ? noteUiZoom(zoom,portrait) : zoom);
         // Native CSS zoom rasterizes text at its actual display size. A transform
         // kept a low-resolution text layer after the gesture finished.
@@ -83,17 +131,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           limits, scale, aboveSelection || preferredAbove, aboveSelection || preserveAnchorGap, align, fitAnchorEdges);
         toolbar.style.left = `${snapUiPixel(Math.max(limits.left,Math.min(limits.right-size.width,placement.left+offsetX*scale)),dpr)/scale}px`;
         toolbar.style.top = `${snapUiPixel(aboveSelection?Math.max(limits.top,placement.top):placement.top,dpr)/scale}px`;
-        const highlightId=toolbar.dataset.highlightToolbar;
-        const icon=highlightId?document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`):null;
-        if(icon && paper){
-          const popup=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(highlightId!)}"]`);
-          const ink=[...page!.querySelectorAll<HTMLElement>('[data-highlight-height]')].map(el=>el.getBoundingClientRect());
-          const obstacles=[icon.getBoundingClientRect(),...ink];
-          if(popup?.style.visibility==='visible')obstacles.push(popup.getBoundingClientRect());
-          const placed=placeOverlayNear({...bounds,width:bounds.right-bounds.left,height:bounds.bottom-bounds.top},size,
-            {left:limits.left,top:limits.top,width:limits.right-limits.left,height:limits.bottom-limits.top},obstacles,{left:parseFloat(toolbar.style.left)*scale,top:placement.top},5);
-          toolbar.style.left=`${snapUiPixel(placed.left,dpr)/scale}px`;toolbar.style.top=`${snapUiPixel(placed.top,dpr)/scale}px`;
-        }
+
 
         toolbar.style.visibility = bounds.bottom <= topLimit || bounds.top >= bottomLimit || bounds.right <= Math.max(0, viewport?.left || 0) || bounds.left >= Math.min(window.innerWidth, viewport?.right || window.innerWidth) ? 'hidden' : 'visible';
         window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId}}));
@@ -118,7 +156,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       viewport?.addEventListener('pdf-zoom-frame', position);
       viewport?.addEventListener('pdf-viewport-pan', update);
       window.addEventListener('annotation-geometry-change', position);
-      const popupPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===toolbar.dataset.highlightToolbar) schedule();};
+      const popupPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===toolbar.dataset.highlightToolbar && !document.querySelector(`[data-highlight-note-overlay="${CSS.escape(toolbar.dataset.highlightToolbar!)}"][data-highlight-note-interacting]`)) schedule();};
       window.addEventListener('highlight-popup-positioned',popupPositioned);
       window.addEventListener('scroll', update, true);
       window.addEventListener('resize', update);

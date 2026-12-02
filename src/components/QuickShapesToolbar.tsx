@@ -91,13 +91,11 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
         data-active={activeTool===tool} title={label} aria-label={label} aria-pressed={activeTool===tool} onClick={()=>choose(tool)}>
         <Icon size={24} strokeWidth={1.8}/>{smart && <Sparkles size={10} className="drawing-smart-sparkles"/>}
       </button>)}
-      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#f5c41a'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
-        <span className="drawing-temporary-icon" style={{width:22,height:22}} aria-hidden="true">
-          {['drawing-temporary-gold','drawing-temporary-black'].map(className=><svg key={className} className={className} width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5.93 20.07a10 10 0 1 0-2.93-7.07M.9 10.9 3 13l2.1-2.1"/>
-          </svg>)}
-          <svg width="22" height="22" viewBox="0 0 26 26"><text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="#000" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text></svg>
-        </span>
+      {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#6b7280'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
+        <svg width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5.93 20.07a10 10 0 1 0-2.93-7.07M.9 10.9 3 13l2.1-2.1"/>
+          <text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="currentColor" stroke="none" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text>
+        </svg>
       </button>}
       <span className="drawing-tools-divider"/>
       <div data-shared-drawing-controls className="drawing-shared-controls">

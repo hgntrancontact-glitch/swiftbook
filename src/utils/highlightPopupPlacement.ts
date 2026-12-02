@@ -23,3 +23,14 @@ export function placeHighlightPopup(icon:OverlayRect, size:{width:number;height:
 export function highlightPopupScale(uiScale:number, width:number, availableWidth:number) {
   return Math.min(uiScale,Math.max(1,availableWidth)/Math.max(1,width));
 }
+
+/** Reading order comes from geometry, not PDF text-stream/DOM order. */
+export function highlightEdgeRows(rects:Array<OverlayRect>) {
+  const sorted=[...rects].sort((a,b)=>a.top-b.top || a.left-b.left);
+  const row=(at:OverlayRect)=>{
+    const parts=sorted.filter(r=>Math.abs(r.top-at.top)<=Math.max(1,Math.min(r.height,at.height)*.4));
+    const left=Math.min(...parts.map(r=>r.left)),top=Math.min(...parts.map(r=>r.top));
+    return {left,top,width:Math.max(...parts.map(r=>r.left+r.width))-left,height:Math.max(...parts.map(r=>r.top+r.height))-top};
+  };
+  return {first:row(sorted[0]),last:row(sorted[sorted.length-1])};
+}
