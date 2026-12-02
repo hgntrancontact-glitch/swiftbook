@@ -19,7 +19,7 @@ export function getAnnotationZoom(anchor: HTMLElement): number {
 
 export function boxToolbarZoom(zoom: number, portrait: boolean): number {
   const z=Math.max(.2,zoom);
-  return portrait ? .84*Math.max(.98,Math.min(1.02,Math.pow(z,-.02))):Math.max(.985,Math.min(1.02,Math.pow(z,-.018)));
+  return portrait ? (z>1?.84*Math.min(1.65,Math.pow(z,.32)):.84*Math.max(.98,Math.min(1.02,Math.pow(z,-.02)))):Math.max(.985,Math.min(1.02,Math.pow(z,-.018)));
 }
 
 type Bounds = { left: number; right: number; top: number; bottom: number };

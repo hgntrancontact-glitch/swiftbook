@@ -123,6 +123,7 @@ const PDFWorkspaceColumnComponent: React.FC<PDFWorkspaceColumnProps> = ({
   const panRef = useRef({ x: 0, y: 0 });
   const zoomPanOriginRef = useRef<{x:number;y:number}|null>(null);
   type Anchor = { element: HTMLElement; x: number; y: number; clientX: number; clientY: number };
+  const toolbarAnchorRef = useRef<Anchor | null>(null);
   const pendingAnchorRef = useRef<Anchor | null>(null);
   const visualAnchorRef = useRef<Anchor | null>(null);
   const gestureControllerRef = useRef<{ cancel: () => void; rebase: (scale: number) => void } | null>(null);
@@ -304,6 +305,20 @@ const PDFWorkspaceColumnComponent: React.FC<PDFWorkspaceColumnProps> = ({
     container.dispatchEvent(new CustomEvent('pdf-zoom-end', {detail:{epoch:gestureEpochRef.current}}));
   };
 
+  useEffect(()=>{
+    const container=containerRef.current;if(!container)return;
+    const begin=()=>{
+      // Finish a live pinch before capturing the toolbar's reading anchor;
+      // its delayed commit must not overwrite the requested toolbar zoom.
+      container.dispatchEvent(new Event('pdf-interaction-stop'));
+      const rect=container.getBoundingClientRect();
+      toolbarAnchorRef.current=captureAnchor(rect.left+container.clientWidth/2,rect.top+container.clientHeight/2);
+      container.dataset.zoomGesture='true';container.dispatchEvent(new Event('pdf-zoom-start'));
+    };
+    container.addEventListener('pdf-toolbar-zoom-start',begin);
+    return()=>container.removeEventListener('pdf-toolbar-zoom-start',begin);
+  },[doc.id,doc.viewMode]);
+
   const resetKey = `${doc.id}:${doc.viewMode}:${doc.viewportRevision || 0}`;
   const previousLayoutRef = useRef({ key: '', baseScale: 0, currentPage: doc.currentPage, visibleDocs: totalVisibleDocs, scale: doc.scale });
   useLayoutEffect(() => {
@@ -315,6 +330,7 @@ const PDFWorkspaceColumnComponent: React.FC<PDFWorkspaceColumnProps> = ({
     if (explicitReset || fitResize || pageNavigation || (columnsChanged && doc.scale <= 1)) {
       gestureControllerRef.current?.cancel();
       pendingAnchorRef.current = null;
+      toolbarAnchorRef.current = null;
       pendingCommitRef.current = false;
       visualAnchorRef.current = null;
       scaleRef.current = doc.scale;
@@ -333,12 +349,13 @@ const PDFWorkspaceColumnComponent: React.FC<PDFWorkspaceColumnProps> = ({
       clearLiveZoom();
       if (anchor) restoreAnchor(anchor);
       releaseGesture(!!anchor);
-    } else if (previous.scale !== doc.scale) {
-      // Toolbar/input zoom has no pending cursor anchor, but must still settle
-      // an earlier pan and notify overlays/renderers of the final geometry.
+    } else if (previous.scale !== doc.scale || toolbarAnchorRef.current) {
+      const anchor=toolbarAnchorRef.current;toolbarAnchorRef.current=null;
       clearLiveZoom(doc.scale);
-      releaseGesture();
+      if(anchor)restoreAnchor(anchor);
+      releaseGesture(!!anchor);
     }
+
     // Wheel handlers must see the scale of committed DOM, never a concurrent
     // React render that has not reached layout yet.
     committedScaleRef.current=doc.scale;

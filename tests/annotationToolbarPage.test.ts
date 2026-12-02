@@ -51,7 +51,7 @@ test('mounted Box toolbar measures its PDF page and repositions on box movement 
       if (400*scale <= 292) {
         assert.ok(left>=paper.left);assert.ok(left+400*scale<=paper.right);
       }
-      assert.equal(scale,.84*Math.max(.98,Math.min(1.02,Math.pow(zoom,-.02))));
+      assert.equal(scale,zoom>1?.84*Math.min(1.65,Math.pow(zoom,.32)):.84*Math.max(.98,Math.min(1.02,Math.pow(zoom,-.02))));
       assert.equal(toolbar.getBoundingClientRect().height,44*scale);
     }
   } finally {

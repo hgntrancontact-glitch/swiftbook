@@ -177,7 +177,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const iconX=slot.left+slot.width*geometry.icon.x/100+geometry.icon.dx*live;
       const iconBounds={left:iconX,top:iconY,width:iconSize*live,height:iconSize*live};
       const toolbar=document.querySelector<HTMLElement>(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`);
-      const obstacles=[iconBounds];if(toolbarOpen && toolbar?.style.visibility==='visible')obstacles.push(toolbar.getBoundingClientRect());
+      const highlightRects=[...scope.querySelectorAll<HTMLElement>('[data-highlight-height]')].map(el=>el.getBoundingClientRect());
+      const obstacles=[iconBounds,...highlightRects];if(toolbarOpen && toolbar?.style.visibility==='visible')obstacles.push(toolbar.getBoundingClientRect());
       height=custom?Math.min(custom.height*popupFactor,maxHeight):height;
       const preferred=custom && paper?(custom.anchorX!==undefined && custom.anchorY!==undefined?{left:iconX+custom.anchorX*popupFactor*live,top:iconY+custom.anchorY*popupFactor*live}:interaction.current?{left:paper.left+custom.x/100*paper.width,top:paper.top+custom.y/100*paper.height}:undefined):undefined;
       const placed=placeOverlayNear(iconBounds,{width:cardWidth*live,height:height*live},
@@ -301,6 +302,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return;
       if(event.relatedTarget instanceof Element && event.relatedTarget.closest(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`))return;
       if(event.relatedTarget instanceof Element && event.relatedTarget.closest('.sticky-note-paper'))return;
+      const popup=popupRef.current?.getBoundingClientRect();
+      if(showPopup && popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12)return;
       if(interaction.current)return;
       setHovered(false);onLeave();
     }}>

@@ -446,7 +446,7 @@
 .box-toolbar-delete { color:#ef2020; }
 .annotation-group-toolbar { display:flex; align-items:center; gap:7px; padding:8px 10px; background:#fff; border-radius:10px; box-shadow:0 4px 18px #0003; font-size:12px; max-width:calc(100vw - 16px); }
 .annotation-group-toolbar button { display:flex; align-items:center; justify-content:center; border:0; background:transparent; cursor:pointer; padding:3px; }
-body[data-annotation-shift] :is(.box-floating-toolbar, .ft-toolbar, .unified-group-toolbar, .floating-submenu, .highlight-popup-toolbar, .annotation-group-toolbar, [data-drawing-tools-panel]) {
+body[data-annotation-shift] :is(.box-floating-toolbar, .ft-toolbar, .unified-group-toolbar, .floating-submenu, .annotation-group-toolbar, [data-drawing-tools-panel]) {
   visibility:hidden !important;
 }
 
@@ -465,9 +465,7 @@ body[data-annotation-shift] [data-quick-shape-hit] > path {
 .drawing-timer-popover button {text-align:left;padding:8px 12px;border-radius:8px;}
 .drawing-timer-popover button:hover {background:#f3f4f6;}
 .drawing-timer-popover button[aria-checked="true"] {background:#fdebc2;}
-body[data-annotation-mixed] [data-drawing-tools-panel],
-body[data-annotation-mixed] .highlight-popup-toolbar,
-body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !important;}
+body[data-annotation-mixed] [data-drawing-tools-panel] {visibility:hidden !important;}
 
 :is(.annotation-group-toolbar,.box-floating-toolbar,.unified-group-toolbar,[data-drawing-tools-panel]) .lucide-copy {color:#4b5563;}
 .drawing-shape-choice {position:relative;}
@@ -476,8 +474,12 @@ body[data-annotation-mixed] .highlight-note-preview {visibility:hidden !importan
 .annotation-member-marker {position:fixed;pointer-events:none;border:1px solid #f5c41a;background:transparent;z-index:88999;}
 
 
-[data-annotation-operating] {z-index:2147480000 !important;}
+/* Raise operated ink, never the opaque PDF above page-local or fixed UI. */
+[data-annotation-operating] {z-index:80000 !important;}
+[data-pdf-page-slot][data-annotation-operating] {z-index:60000 !important;}
 
 /* One visual handle style; each tool retains its own control count. */
 .annotation-selection-handle {width:7px;height:7px;box-sizing:border-box;border:1px solid #f5c41a;background:#fff;border-radius:0;box-shadow:none;outline:none;}
 [data-annotation-controls-hidden] {visibility:hidden !important;pointer-events:none !important;}
+
+.annotation-object-frame {position:absolute;box-sizing:border-box;border:1px solid #f5c41a;border-radius:0;pointer-events:none;}

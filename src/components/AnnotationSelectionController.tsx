@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {Copy,Trash2} from 'lucide-react';
 import type {ActiveTool,HistorySnapshot,WorkspaceDoc,DrawingStroke} from '../types';
 import {moveAnnotationsAcrossPages} from '../utils/annotationMovement';
-import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
+import {hasStrokeEndpoints,hasStrokeFrame} from '../utils/strokeEndpoints';
 import {useQuickShapes} from '../contexts/QuickShapesContext';
 import {annotationEntries,annotationSnapshot,editAnnotations,transformAnnotations,type PageBounds,type SelectionBounds,type GroupTransform} from '../utils/annotationSelection';
 import {AnnotationToolbar} from './AnnotationToolbar';
@@ -43,7 +43,7 @@ export function AnnotationSelectionController(props:Props) {
       }
       let ancestor:Element|null=element;
       while(ancestor && !ancestor.classList.contains('pdf-viewport-container')){
-        ancestor.setAttribute('data-annotation-operating','true');state.marked.add(ancestor);
+        if(!ancestor.hasAttribute('data-page-container')){ancestor.setAttribute('data-annotation-operating','true');state.marked.add(ancestor);}
         if(ancestor.hasAttribute('data-pdf-page-slot'))break;ancestor=ancestor.parentElement;
       }
     }
@@ -272,7 +272,7 @@ export function AnnotationSelectionController(props:Props) {
         beginAnnotationInteraction(id?[id]:elevation.current.ids,'resize');
         return; // The object's own handle edits its endpoint/corner, not the whole group.
       }
-      if(target?.closest('[data-quick-handle-hit], [data-stroke-endpoint], [data-smart-handle]')){restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();return;}
+      if(target?.closest('[data-quick-handle-hit], [data-quick-point], [data-stroke-endpoint], [data-smart-handle]')){restoreElevation();elevation.current.ids=latest.current.docs.find(d=>d.id===latest.current.activeId)?.selectedIds || [];elevate();return;}
       if(ui(target))return;
       const hit=surface(target);
       const id=hit?.getAttribute('data-annotation-id') || hit?.getAttribute('data-annotation-move-id');
@@ -291,6 +291,8 @@ export function AnnotationSelectionController(props:Props) {
         }
         return;
       }
+      // Text Highlights are fixed ink, not movable selection objects.
+      if(doc.highlights.some(h=>h.id===id))return;
       if(event.shiftKey && (doc.highlights.some(h=>h.id===id) || doc.textNotes.some(n=>n.id===id && n.isMinimized))) {
         event.preventDefault();event.stopImmediatePropagation();blockedClick.current=true;return;
       }
@@ -437,10 +439,12 @@ export function AnnotationSelectionController(props:Props) {
   const pureText=kinds.size===1 && kinds.has('freeTexts');
   const boxes=kinds.size===1 && kinds.has('boxes')?active.boxes.filter(box=>ids.includes(box.id)):[];
   const showCopy=ids.length>1 && !pureText && boxes.length<2 && !ctx.groupCopy;
-  const singleNative=ids.length===1 && (kinds.has('highlights') || kinds.has('freeTexts') || (kinds.has('drawings') && selected.some(({item})=>(item as DrawingStroke).quickShape==='line' || (item as DrawingStroke).quickShape==='arrow' || hasStrokeEndpoints(item as DrawingStroke))));
+  const singleNative=ids.length===1 && (kinds.has('highlights') || kinds.has('freeTexts') || kinds.has('boxes') ||
+    selected.some(({kind,item})=>kind==='textNotes' && !(item as {isMinimized?:boolean}).isMinimized) ||
+    (kinds.has('drawings') && selected.some(({item})=>!!(item as DrawingStroke).quickShape || hasStrokeFrame(item as DrawingStroke) || hasStrokeEndpoints(item as DrawingStroke))));
   return createPortal(<div className="annotation-group-ui noto-ui" data-quick-shape-ui>
     <div ref={members} aria-hidden="true"/>
-    {!singleNative && <div ref={groupFrame} data-annotation-group-frame data-annotation-owners={ids.join(' ')} style={{position:'fixed',zIndex:89000,visibility:'hidden',border:'1px solid #f5c41a',pointerEvents:'none'}}>
+    {!singleNative && <div ref={groupFrame} data-annotation-group-frame data-annotation-selection-frame data-annotation-owners={ids.join(' ')} style={{position:'fixed',zIndex:89000,visibility:'hidden',border:'1px solid #f5c41a',pointerEvents:'none'}}>
       {ids.length>1 && [0,1,2,3].map(side=><div key={side} aria-label="Di chuyển nhóm" style={{position:'absolute',pointerEvents:'auto',cursor:'move',...(side%2===0?{left:0,right:0,height:8,...(side===0?{top:-4}:{bottom:-4})}:{top:0,bottom:0,width:8,...(side===1?{right:-4}:{left:-4})})}}
         onPointerDown={e=>{e.preventDefault();e.stopPropagation();begin(e,active,ids);}}/>)}
       {ids.length>1 && [0,1,2,3].map(corner=><button key={corner} aria-label={`Đổi kích thước nhóm góc ${corner+1}`} className="annotation-selection-handle" style={{position:'absolute',background:'#fff',border:'1px solid #f5c41a',pointerEvents:'auto',left:corner===0 || corner===3?-.5:undefined,right:corner===1 || corner===2?-.5:undefined,top:corner<2?-.5:undefined,bottom:corner>=2?-.5:undefined,transform:`translate(${corner===0 || corner===3?'-50%':'50%'},${corner<2?'-50%':'50%'})`,cursor:corner%2?'nesw-resize':'nwse-resize'}}

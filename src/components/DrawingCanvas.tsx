@@ -1,7 +1,7 @@
 import {annotationInkBounds,annotationViewLimits,clipAnnotationFrame} from '../utils/annotationBounds';
 import {useDrawingSettings} from '../contexts/QuickShapesContext';
 import {StrokeEndpointHandles} from './StrokeEndpointHandles';
-import {hasStrokeEndpoints} from '../utils/strokeEndpoints';
+import {hasStrokeEndpoints,hasStrokeFrame} from '../utils/strokeEndpoints';
 import {drawingDashArray} from '../utils/drawingStyle';
 import { annotationCreationScale } from '../utils/annotationCreation';
 import React, { useRef, useEffect, useLayoutEffect, useState, useCallback } from 'react';
@@ -11,21 +11,7 @@ import { recognizeSmartShape, recognizeSmartShapeDetailed, recognizeSmartHighlig
 import { findBestMatchingPage, elevatePageZIndex, resetPageZIndex } from '../utils/pageBoundaryHelper';
 
 // Helper to identify strictly geometrical shapes with handles (Square, Rectangle, Circle, Oval, Triangle)
-export const isGeometricalShape = (stroke: DrawingStroke | null | undefined): boolean => {
-  if (!stroke) return false;
-  if (stroke.isHighlighter) return false;
-  if (!stroke.isSmartShape) return false;
-  const t = stroke.shapeType;
-  return (
-    t === 'circle' ||
-    t === 'ellipse' ||
-    t === 'rectangle' ||
-    t === 'square' ||
-    t === 'triangle' ||
-    t === 'parallelogram' ||
-    t === 'trapezoid'
-  );
-};
+export const isGeometricalShape = hasStrokeFrame;
 
 // Distance from point to line segment helper (squared distance)
 const distToSegmentSquared = (p: DrawingPoint, v: DrawingPoint, w: DrawingPoint) => {
@@ -275,6 +261,8 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       const elements=Array.from(document.querySelectorAll(`[data-annotation-id="${CSS.escape(selectedStrokeId)}"]`));
       const ink=annotationInkBounds(elements);if(!ink)return;
       const left=ink.left-.5,right=ink.right+.5,top=ink.top-.5,bottom=ink.bottom+.5;
+      const frame=root.querySelector<HTMLElement>('[data-annotation-selection-frame]');
+      if(frame)Object.assign(frame.style,{left:`${ink.left-1}px`,top:`${ink.top-1}px`,width:`${ink.width+2}px`,height:`${ink.height+2}px`});
       root.querySelectorAll<HTMLElement>('[data-smart-handle]').forEach(handle=>{
         const id=handle.dataset.smartHandle!;
         handle.style.left=`${id.includes('w')?left:id.includes('e')?right:(left+right)/2}px`;
@@ -1403,6 +1391,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
                 if (isDrawingMode) setIsHoveringShape(true);
               }}
             >
+              <div data-annotation-selection-frame className="annotation-object-frame" style={{position:'fixed',left:screenMinX-.5,top:screenMinY-.5,width:screenW+1,height:screenH+1}}/>
               {/* Move Area: Pure transparent body drag area - border and stroke completely invisible */}
               <div
                 data-annotation-move-id={selectedIds!==undefined?activeMovingStroke.id:undefined}
@@ -1431,7 +1420,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {cornerHandles.map((handle) => (
                 <div
                   key={handle.id} data-smart-handle={handle.id}
-                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
+                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent"
                   style={{
                     left: `${handle.screenX}px`,
                     top: `${handle.screenY}px`,
@@ -1453,7 +1442,7 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
               {edgeHandles.map((handle) => (
                 <div
                   key={handle.id} data-smart-handle={handle.id}
-                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent hover:scale-125 transition-transform"
+                  className="annotation-selection-handle fixed -translate-x-1/2 -translate-y-1/2 pointer-events-auto select-none z-[99999999] before:content-[''] before:absolute before:-inset-2.5 before:rounded-full before:bg-transparent"
                   style={{
                     left: `${handle.screenX}px`,
                     top: `${handle.screenY}px`,

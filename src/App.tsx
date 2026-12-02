@@ -1,3 +1,5 @@
+import {commitAnnotationGesture,sameAnnotationSnapshot} from './utils/annotationHistory';
+import {annotationSnapshot} from './utils/annotationSelection';
 import {useWorkspaceDocumentFocus} from './hooks/useWorkspaceDocumentFocus';
 import {useClipboardImageImport} from './hooks/useClipboardImageImport';
 import {registerImageDocument} from './utils/imagePdfResolution';
@@ -75,18 +77,7 @@ import {
 } from "lucide-react";
 
 // Equality check for history snapshots
-const areSnapshotsEqual = (a: HistorySnapshot, b: HistorySnapshot): boolean => {
-  if (
-    a.highlights.length !== b.highlights.length ||
-    a.drawings.length !== b.drawings.length ||
-    a.boxes.length !== b.boxes.length ||
-    a.freeTexts.length !== b.freeTexts.length ||
-    a.textNotes.length !== b.textNotes.length
-  ) {
-    return false;
-  }
-  return JSON.stringify(a) === JSON.stringify(b);
-};
+const areSnapshotsEqual = sameAnnotationSnapshot;
 
 export function App() {return <QuickShapesProvider><SwiftbookApp/></QuickShapesProvider>;}
 
@@ -305,8 +296,34 @@ function SwiftbookApp() {
     });
   }, [updateDoc]);
 
+  const nativeEdit=useRef<{docId:string;pointer:number;base:HistorySnapshot}|null>(null);
+  const nativeEditTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const finishNativeEdit=useCallback(()=>{
+    if(nativeEditTimer.current)clearTimeout(nativeEditTimer.current);nativeEditTimer.current=null;
+    const edit=nativeEdit.current;nativeEdit.current=null;if(!edit)return;
+    setOpenDocs(docs=>docs.map(doc=>doc.id===edit.docId?commitAnnotationGesture(doc,edit.base):doc));
+  },[]);
+  useEffect(()=>{
+    const down=(event:PointerEvent)=>{
+      if(event.button!==0 || !(event.target instanceof Element) || !event.target.closest('[data-smart-handle],.box-handle,[data-sticky-resize],[data-stroke-endpoint],[data-quick-handle-hit],[data-quick-point]'))return;
+      finishNativeEdit();
+      const owner=event.target.closest('[data-annotation-owner],[data-annotation-id]');
+      const id=owner?.getAttribute('data-annotation-owner') || owner?.getAttribute('data-annotation-id');
+      const doc=openDocsRef.current.find(doc=>[...doc.drawings,...doc.boxes,...doc.textNotes].some(item=>item.id===id));
+      if(doc)nativeEdit.current={docId:doc.id,pointer:event.pointerId,base:annotationSnapshot(doc)};
+    };
+    const up=(event:PointerEvent)=>{
+      if(nativeEdit.current?.pointer!==event.pointerId)return;
+      // Let both pointerup and its compatibility mouseup finish their previews.
+      nativeEditTimer.current=setTimeout(finishNativeEdit,0);
+    };
+    window.addEventListener('pointerdown',down,true);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('blur',finishNativeEdit);
+    return()=>{window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('blur',finishNativeEdit);if(nativeEditTimer.current)clearTimeout(nativeEditTimer.current);nativeEdit.current=null;};
+  },[finishNativeEdit]);
+
   // History snapshot recording for a document (Undo/Redo isolation)
   const recordDocHistory = useCallback((docId: string) => {
+    if(nativeEdit.current?.docId===docId)return;
     setOpenDocs((prev) =>
       prev.map((doc) => {
         if (doc.id !== docId) return doc;
@@ -334,7 +351,8 @@ function SwiftbookApp() {
 
   // Undo / Redo for Active PDF only
   const handleUndo = useCallback(() => {
-    if (!activeDoc || activeDoc.pastStates.length === 0) return;
+    if (!activeDoc) return;
+    finishNativeEdit();
     const targetId = activeDoc.id;
     setOpenDocs((prev) =>
       prev.map((doc) => {
@@ -360,10 +378,11 @@ function SwiftbookApp() {
         };
       })
     );
-  }, [activeDoc]);
+  }, [activeDoc,finishNativeEdit]);
 
   const handleRedo = useCallback(() => {
-    if (!activeDoc || activeDoc.futureStates.length === 0) return;
+    if (!activeDoc) return;
+    finishNativeEdit();
     const targetId = activeDoc.id;
     setOpenDocs((prev) =>
       prev.map((doc) => {
@@ -389,7 +408,7 @@ function SwiftbookApp() {
         };
       })
     );
-  }, [activeDoc]);
+  }, [activeDoc,finishNativeEdit]);
 
   // Core Document Loader with Smart De-duplication & Copy detection
   const loadPdfFromData = useCallback(
@@ -1040,6 +1059,7 @@ function SwiftbookApp() {
     // A pinch commit finishes existing input; it is not a new zoom intent.
     if(viewport && !preserveWheelIntent) workspaceWheel.setHorizontalOwner(viewport);
     const nextScale = resetFitMode ? 1.0 : Math.min(50, Math.max(0.2, scale));
+    if(viewport && !preserveWheelIntent && !resetFitMode)viewport.dispatchEvent(new CustomEvent('pdf-toolbar-zoom-start'));
     updateDoc(docId, (d) => ({
       ...d,
       scale: nextScale,

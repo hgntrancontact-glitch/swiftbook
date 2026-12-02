@@ -65,6 +65,7 @@ test('Shift selects mixed types inside one gold frame and moves them together wi
     assert.ok(frame.style.border.includes('rgb(245, 196, 26)'));
     await h.pointer(h.element('b'),'pointerdown',120,120);
     assert.ok(h.doc.querySelector('[data-annotation-operating]'));
+    assert.ok(!h.doc.querySelector('[data-page-container]')!.hasAttribute('data-annotation-operating'));
     await h.pointer(h.dom.window,'pointermove',140,150);await h.flush();
     await h.pointer(h.dom.window,'pointerup',140,150);
     const doc=h.model.doc;
@@ -244,4 +245,13 @@ test('marquee excludes text Highlights and closed note icons, while open note co
       await act(async()=>h.model.undo());assert.deepEqual(annotationSnapshot(h.model.doc),before);
     } finally {await h.dispose();}
   }
+});
+
+test('clicking or dragging an existing text Highlight never starts movement or a selection frame',async()=>{
+ const h=await harness();try {
+  const before=annotationSnapshot(h.model.doc);
+  await h.pointer(h.element('h'),'pointerdown',150,330);await h.pointer(h.dom.window,'pointermove',200,360);await h.flush();await h.pointer(h.dom.window,'pointerup',200,360);
+  assert.deepEqual(annotationSnapshot(h.model.doc),before);assert.equal(h.model.doc.pastStates.length,0);assert.equal(h.model.doc.selectedIds.length,0);
+  assert.equal(h.doc.querySelector('[data-annotation-group-frame]'),null);
+ } finally {await h.dispose();}
 });

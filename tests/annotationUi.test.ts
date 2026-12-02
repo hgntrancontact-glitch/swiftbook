@@ -91,3 +91,9 @@ test('note controls stay bounded across zooms and use a smaller portrait baselin
     assert.ok(boxToolbarZoom(zoom,false)>=.94 && boxToolbarZoom(zoom,false)<=1.06);
   }
 });
+
+test('portrait Box controls remain readable as document zoom increases, with a bounded size',()=>{
+ const sizes=[1,1.5,2,3,4,8].map(z=>boxToolbarZoom(z,true));
+ assert.equal(sizes[0],.84);assert.ok(sizes[2]>sizes[0]*1.2);assert.ok(sizes[3]>sizes[2]);assert.ok(Math.max(...sizes)<1.4);
+ assert.equal(boxToolbarZoom(1,false),1);
+});

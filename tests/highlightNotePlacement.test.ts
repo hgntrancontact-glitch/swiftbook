@@ -62,6 +62,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     assert.equal(popup().style.visibility,'hidden');
     await act(async()=>{icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});await flush();
     assert.equal(popup().style.visibility,'visible');
+    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
     assert.ok(icon().querySelector('.lucide-chevron-down'));
     await act(async()=>{
       icon().dispatchEvent(new dom.window.MouseEvent('mouseout',{bubbles:true,relatedTarget:popup()}));
@@ -112,6 +113,7 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     pageTop=200;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
     assert.equal(icon().dataset.popupDirection,'above');
     await act(async()=>model.select(false));await flush();
+    await click('Thu toolbar Highlight');await flush();
     assert.equal(icon().dataset.popupDirection,'above');
     const iconClick=async(detail:number)=>act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,detail})));
     await iconClick(1);await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();

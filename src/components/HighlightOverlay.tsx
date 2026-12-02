@@ -83,9 +83,15 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   }), [highlights, pageNumber]);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
   useEffect(()=>{
-    const selectingPaper=selectedIds?.length && selectedIds.every(id=>document.querySelector(`[data-annotation-id="${CSS.escape(id)}"]`)?.closest('.sticky-note-paper'));
-    if(!selectingPaper && selectedIds && (selectedIds.length!==1 || selectedIds[0]!==activeHighlightId))setActiveHighlightId(null);
-  },[selectedIds?.join('|'),pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
+    if(activeHighlightId && !pageHighlights.some(hl=>hl.id===activeHighlightId))setActiveHighlightId(null);
+  },[activeHighlightId,pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
+  const noteInteraction=useRef(false);
+  useEffect(()=>{
+    const down=(event:PointerEvent)=>{noteInteraction.current=event.target instanceof Element && !!event.target.closest('.sticky-note-paper,[data-note-size-controls]');};
+    const up=()=>{noteInteraction.current=false;};
+    window.addEventListener('pointerdown',down,true);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('blur',up);
+    return()=>{window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('blur',up);};
+  },[]);
   const [hoveredNoteHlId, setHoveredNoteHlId] = useState<string | null>(null);
   const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
 
@@ -133,10 +139,12 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   useEffect(() => {
     if (!hoveredNoteHlId || previewMode !== 'auto') return;
     const onMove = (event: MouseEvent) => {
-      if (isPinching()) return;
+      if (isPinching() || noteInteraction.current) return;
       const target = event.target as Node;
       const overlay = [...document.querySelectorAll<HTMLElement>('[data-highlight-note-overlay]')]
         .find(el => el.dataset.highlightNoteOverlay === hoveredNoteHlId && el.dataset.highlightNoteOwner === previewOwner);
+      const popup=overlay?.querySelector('[data-highlight-note-popup-frame]')?.getBoundingClientRect();
+      if(popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12)return;
       if (overlay?.contains(target)){previewHold.current=null;return;}
       if(overlay?.hasAttribute('data-highlight-note-interacting'))return;
       if(target instanceof Element && target.closest('.sticky-note-paper'))return;
@@ -157,7 +165,6 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const targetElevatedContainer = mountedContainer || (typeof document !== 'undefined' ? document.getElementById(elevatedContainerId || `elevated-annotation-container-${pageNumber}`) : null);
 
   const isHlElevated = (hlId: string) => {
-    if (selectedIds && selectedIds.includes(hlId)) return true;
     if (activeHighlightId === hlId) return true;
     return false;
   };
@@ -176,6 +183,8 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
       setHoveredNoteHlId(null);
     };
 
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape' && !(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable=true],.sticky-note-paper'))){setActiveHighlightId(null);setHoveredNoteHlId(null);setEditingNote(null);}};
+    window.addEventListener('keydown',escape);
     const timer = setTimeout(() => {
       window.addEventListener('mousedown', handleGlobalClickAway);
       window.addEventListener('contextmenu', handleGlobalClickAway);
@@ -183,6 +192,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('keydown',escape);
       window.removeEventListener('mousedown', handleGlobalClickAway);
       window.removeEventListener('contextmenu', handleGlobalClickAway);
     };
@@ -196,9 +206,6 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
 
     return (
       <React.Fragment key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}`}>
-        {(activeHighlightId===hl.id || selectedIds?.length===1 && selectedIds[0]===hl.id) && <svg data-highlight-selection-frame viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
-          {hl.rects.map((rect,index)=><polygon key={index} points={highlightCorners(rect).map(p=>p.join(',')).join(' ')} fill="none" stroke="#f5c41a" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>)}
-        </svg>}
         {hl.rects.map((rect, idx) => (
           <div
             key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}-interactive-${idx}`}
@@ -217,28 +224,27 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             onMouseDown={(e) => {
               e.stopPropagation();
               focusHighlight(hl.id);
-              if(e.button===0 && !e.shiftKey)onSelect?.(hl.id,false);
+
             }}
             onDoubleClick={(e) => {
               e.stopPropagation();
               e.preventDefault();
               if(previewMode==='auto')setHoveredNoteHlId(null);
-              setActiveHighlightId(hl.id);onSelect?.(hl.id,false);
+              setActiveHighlightId(hl.id);
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
               e.preventDefault();
               setHoveredNoteHlId(null);
-              // Context click selects the Highlight; the toolbar opens on double-click.
-              onSelect?.(hl.id,false);
+              // Highlight geometry is locked; editing opens on double-click only.
             }}
             onClick={(e) => {
               e.stopPropagation();
             }}
             title={
               hl.note
-                ? `Nhấp đúp hoặc chuột phải để sửa ghi chú/đổi màu`
-                : `Highlight (${colorConfig.name}) - Nhấp đúp hoặc chuột phải để thêm ghi chú/đổi màu`
+                ? `Nhấp đúp để sửa ghi chú/đổi màu`
+                : `Highlight (${colorConfig.name}) - Nhấp đúp để thêm ghi chú/đổi màu`
             }
           >
             {/* Visual indicator icon if there's an attached note */}
@@ -255,7 +261,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 showPopup={hoveredNoteHlId === hl.id}
                 onEnter={() => openNotePreview(hl.id)}
                 onLeave={() => {
-                  if (previewMode === 'auto' && !isPinching() && previewHold.current!==hl.id) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
+                  if (previewMode === 'auto' && !isPinching() && !noteInteraction.current && previewHold.current!==hl.id) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
                 }}
                 toolbarOpen={activeHighlightId===hl.id}
                 onEdit={() => {
@@ -279,7 +285,8 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                       style={{fontSize:'calc(11px * var(--highlight-ui-scale, 1))',gap:'calc(6px * var(--highlight-ui-scale, 1))',marginBottom:'calc(4px * var(--highlight-ui-scale, 1))',paddingBottom:'calc(4px * var(--highlight-ui-scale, 1))',borderBottomWidth:'calc(1px * var(--highlight-ui-scale, 1))'}}>
                       <MessageSquare size={11} className="fill-[#f5c41a]" style={{width:"1em",height:"1em"}} />
                       <span className={previewMode === 'transparent' ? 'text-neutral-950' : ''}>Ghi chú</span>
-                      <button type="button" aria-label={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} title={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} className="ml-auto p-0.5 rounded hover:bg-neutral-500/20" onClick={event=>{event.stopPropagation();previewHold.current=hl.id;setActiveHighlightId(activeHighlightId===hl.id?null:hl.id);}}>{activeHighlightId===hl.id?<Minimize2 size={12}/>:<Maximize2 size={12}/>}</button>
+                      <button type="button" aria-label="Xoá Highlight" title="Xoá Highlight" className="ml-auto p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();onDeleteHighlight(hl.id);}}><Trash2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
+                      <button type="button" aria-label={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} title={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();previewHold.current=hl.id;setActiveHighlightId(activeHighlightId===hl.id?null:hl.id);}}>{activeHighlightId===hl.id?<Minimize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>:<Maximize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>}</button>
                       <button type="button" className="p-0.5 rounded hover:bg-neutral-500/20 pointer-events-auto"
                         style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} data-highlight-note-mode="true"
                         title={previewMode === 'auto' ? 'Ghim hiển thị — giữ ghi chú khi rê chuột ra ngoài' : previewMode === 'pinned' ? 'Ghim trong suốt — nhìn nội dung PDF phía dưới' : 'Tự thu gọn — thu gọn khi rê chuột ra ngoài'}

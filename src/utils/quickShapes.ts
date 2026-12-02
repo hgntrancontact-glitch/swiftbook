@@ -45,6 +45,11 @@ export function quickHandles(stroke:Pick<DrawingStroke,'points'|'quickShape'>):D
   const [a,b]=stroke.points;
   return [a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}];
 }
+export function quickHandleIndices(stroke:Pick<DrawingStroke,'points'|'quickShape'|'quickPath'>):number[] {
+  const handles=quickHandles(stroke),last=handles.length-1;
+  const candidates=stroke.quickShape==='rectangle'?handles.map((_,i)=>i):stroke.quickPath==='freehand'?[0,last]:[0,1,last];
+  return [...new Set(candidates)].filter((index,i,indices)=>handles[index] && !indices.slice(0,i).some(prior=>handles[prior] && Math.hypot(handles[prior].x-handles[index].x,handles[prior].y-handles[index].y)<1e-6));
+}
 export function moveQuickHandle(stroke:DrawingStroke,index:number,point:DrawingPoint):DrawingPoint[] {
   if(stroke.quickShape!=='rectangle') {
     if(stroke.quickPath==='freehand') {

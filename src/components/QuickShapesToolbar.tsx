@@ -24,8 +24,8 @@ const pens:{tool:ActiveTool;label:string;icon:typeof Pencil;smart?:boolean}[]=[
   {tool:'smart_highlighter',label:'Highlight thông minh',icon:Highlighter,smart:true},
 ];
 function ShapeToolIcon({icon:Icon,temporary,curved}:{icon:typeof ArrowUpRight;temporary?:boolean;curved?:boolean}) {
-  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 10 1 18 7"/>{Icon===ArrowUpRight&&<path d="M12 7h6V1"/>}</svg>:Icon===ArrowUpRight?
-    <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4M4 4h16v16"/></svg>:
+  const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 8 0 20 7"/>{Icon===ArrowUpRight&&<path d="M16 1.5 20 7 13.5 8" stroke="#000"/>}</svg>:Icon===ArrowUpRight?
+    <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4"/><path d="M12 4h8v8" stroke="#000"/></svg>:
     <Icon className={className} size={24} strokeWidth={1.8} aria-hidden="true"/>;
   return temporary?<span className="drawing-temporary-icon" aria-hidden="true">{glyph('drawing-temporary-gold')}{glyph('drawing-temporary-black')}</span>:glyph();
 }
@@ -94,7 +94,7 @@ function Panel({activeTool,onActiveToolChange,state}:Props & {state:NonNullable<
       {state.group==='quick' && <button ref={timerButton} type="button" className="drawing-tool-button" style={{color:'#6b7280'}} title={`Thời gian hình tạm: ${state.temporaryDuration}s`} aria-label="Thời gian hình tạm" aria-description={`Đang chọn ${state.temporaryDuration}s`} aria-expanded={popover==='timer'} onClick={()=>setPopover(popover==='timer'?null:'timer')}>
         <svg width="22" height="22" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5.93 20.07a10 10 0 1 0-2.93-7.07M.9 10.9 3 13l2.1-2.1"/>
-          <text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="currentColor" stroke="none" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text>
+          <text x="13" y="13" textAnchor="middle" dominantBaseline="central" fill="#f5c41a" stroke="none" fontSize="12" fontWeight="600" fontFamily="inherit">{state.temporaryDuration}s</text>
         </svg>
       </button>}
       <span className="drawing-tools-divider"/>

@@ -6,3 +6,7 @@ export function hasStrokeEndpoints(stroke:Pick<DrawingStroke,'points'|'quickShap
   const first=stroke.points[0],last=stroke.points[stroke.points.length-1];
   return Math.hypot(last.x-first.x,last.y-first.y)>0.001;
 }
+
+export function hasStrokeFrame(stroke:DrawingStroke|null|undefined):boolean {
+  return !!stroke && !stroke.isHighlighter && !!stroke.isSmartShape && ['circle','ellipse','rectangle','square','triangle','parallelogram','trapezoid'].includes(stroke.shapeType || '');
+}

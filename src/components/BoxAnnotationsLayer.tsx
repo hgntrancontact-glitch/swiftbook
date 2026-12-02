@@ -577,6 +577,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
               </AnnotationToolbar>
             )}
 
+            {isSelected && !isMultiSelected && <div data-annotation-selection-frame className="annotation-object-frame" style={{inset:-1,zIndex:40}}/>}
             {/* 8 Smart Resize Handles (4 corners + 4 edge centers) */}
             {isSelected && !isMultiSelected && (() => {
               const resizeHandleDefs: {
@@ -603,7 +604,7 @@ export const BoxAnnotationsLayer: React.FC<BoxAnnotationsLayerProps> = ({
                     <div
                       key={h.handle}
                       onMouseDown={(e) => startResizeBox(e, box, h.handle)}
-                      className={`annotation-selection-handle box-handle absolute -translate-x-1/2 -translate-y-1/2 bg-white border-[1.5px] border-[#f5c41a] rounded-[1.5px] z-50 hover:scale-125 transition-transform shadow-xs before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
+                      className={`annotation-selection-handle box-handle absolute -translate-x-1/2 -translate-y-1/2 z-50 before:absolute before:-inset-2.5 before:content-[''] ${h.className}`}
                       style={{
                         ...h.style,
                         left:h.style.left==='0%'?'-.5px':h.style.left==='100%'?'calc(100% + .5px)':h.style.left,

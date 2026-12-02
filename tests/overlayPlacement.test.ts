@@ -20,3 +20,10 @@ test('a small page reduces card height rather than covering a central icon',()=>
  const card=placeOverlayNear(icon,{width:192,height:164},page,[icon],undefined,5,true);
  assert.ok(!overlaysOverlap(card,icon));assert.ok(card.height<164);assert.ok(card.top>=0&&card.top+card.height<=180);
 });
+
+test('popup avoids the Highlight ink as well as its icon and toolbar',()=>{
+ const icon={left:350,top:175,width:24,height:24};
+ const ink=[{left:90,top:200,width:300,height:20},{left:90,top:230,width:230,height:20}],toolbar={left:90,top:260,width:300,height:200};
+ const popup=placeOverlayNear(icon,{width:220,height:150},page,[icon,...ink,toolbar],undefined,6,true);
+ for(const obstacle of [icon,...ink,toolbar])assert.ok(!overlaysOverlap(popup,obstacle));
+});

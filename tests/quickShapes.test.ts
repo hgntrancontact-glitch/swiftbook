@@ -124,3 +124,13 @@ test('subpixel tail noise does not spin the arrowhead or change earlier shaft sa
  const middle={x:(g.arrow[0].x+g.arrow[2].x)/2,y:(g.arrow[0].y+g.arrow[2].y)/2};
  assert.ok(Math.abs((g.end.y-middle.y)/(g.end.x-middle.x))<.01);assert.ok(g.shaft.startsWith('M 100 160 L 200 160 L 300 160'));
 });
+
+test('straight tools expose start, bend and end controls; traced curves retain only distinct endpoints',async()=>{
+ const {quickHandleIndices}=await import('../src/utils/quickShapes');
+ for(const quickShape of ['line','arrow'] as const){
+  const shape={points:[{x:10,y:20},{x:30,y:25},{x:50,y:30}],quickShape};
+  assert.deepEqual(quickHandleIndices(shape),[0,1,2]);
+  assert.deepEqual(quickHandleIndices({...shape,quickPath:'freehand'}),[0,2]);
+  assert.deepEqual(quickHandleIndices({...shape,quickPath:'freehand',points:[{x:10,y:20},{x:20,y:30},{x:10,y:20}]}),[0]);
+ }
+});

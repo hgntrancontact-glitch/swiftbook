@@ -1347,6 +1347,7 @@ const PDFPageViewComponent: React.FC<PDFPageViewProps> = ({
           width: `${effectiveWidth}px`,
           height: `${effectiveHeight}px`,
           '--pdf-layout-scale': scale,
+          isolation:'isolate',
           scale: 'var(--pdf-live-zoom, none)',
           transformOrigin: 'top left',
         } as React.CSSProperties}
