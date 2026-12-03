@@ -132,7 +132,10 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         if(bridgeRef.current) bridgeRef.current.style.visibility='hidden';
         return;
       }
-      const custom=layoutRef.current;
+      // Freezing a pinned default preview must not convert its icon anchor to
+      // a manual page position. Those coordinate systems scale differently.
+      const saved=layoutRef.current;
+      const custom=saved?.anchorMode==='icon' || (saved?.automatic && !saved.anchorMode)?undefined:saved;
       const text=popup.querySelector('[data-highlight-note-text]')?.textContent || '';
       const preferredWidth=Math.max(POPUP_WIDTH,Math.min(360,Math.max(...text.split('\n').map(line=>line.length))*6.5+24));
       const ownerPage=anchor.closest<HTMLElement>('[data-page-container]')!;
@@ -158,6 +161,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(!pageWidths){pageWidths=new Map();automaticWidths.set(portalTarget,pageWidths);}
       const cached=pageWidths.get(highlightId),automaticWidth=cached?.key===widthKey?cached.width:undefined;
       unit=interaction.current?.unit || highlightPopupScale(baseUnit*(custom?.uiScale || 1),custom?.uiWidth || automaticWidth || preferredWidth,bounds.width);
+      if(!interaction.current && custom?.pageWidth)unit=Math.min(unit,popupPaper.width/custom.pageWidth*popupScale);
       const end=direction==='above'?anchor:bottomAnchor!;
       const geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
         width:parseFloat(end.style.width)||0,height:parseFloat(end.style.height)||0,rise:Number(end.dataset.highlightRise || 0)},factor,direction==='above',0,0);
@@ -242,7 +246,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const basis=custom?.uiWidth || pageWidths.get(highlightId)?.width || preferredWidth;
       popup.dataset.popupBasisWidth=String(basis);
       const placedLayout={x:(placed.left-popupPaper.left)/popupPaper.width*100,y:(placed.top-popupPaper.top)/popupPaper.height*100,
-        pageNumber:Number(popupPage.dataset.pageNumber || ownerPage.dataset.pageNumber || 1),width:placed.width/unit,height:placed.height/unit,
+        pageNumber:Number(popupPage.dataset.pageNumber || ownerPage.dataset.pageNumber || 1),pageWidth:popupPaper.width/unit*popupScale,anchorMode:(!custom && !docked?'icon':'page') as 'icon'|'page',width:placed.width/unit,height:placed.height/unit,
         anchorX:(placed.left-iconX)/unit,anchorY:(placed.top-iconY)/unit,automatic:docked || custom?.automatic || false,uiScale:unit/baseUnit,uiWidth:basis};
       actualLayout.current=placedLayout;callbacks.current.onPosition?.(placedLayout);
       if(docked && !custom){layoutRef.current=placedLayout;callbacks.current.onLayoutChange?.(placedLayout);}
@@ -355,7 +359,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(corner<2)top=Math.min(bottom-70*unit,top+dy);else bottom=Math.max(top+70*unit,bottom+dy);}
     const width=right-left,height=bottom-top;
     const icon=iconRef.current!.getBoundingClientRect();
-    const next={pageNumber:actualLayout.current?.pageNumber,x:(left-page.left)/page.width*100,y:(top-page.top)/page.height*100,width:width/unit,height:height/unit,anchorX:(left-icon.left)/unit,anchorY:(top-icon.top)/unit,uiScale:unit/Number(popupRef.current!.dataset.popupBaseUnit || unit),uiWidth:Number(popupRef.current!.dataset.popupBasisWidth || width/unit)};
+    const next={pageNumber:actualLayout.current?.pageNumber,pageWidth:page.width/unit*popupScale,anchorMode:'page' as const,x:(left-page.left)/page.width*100,y:(top-page.top)/page.height*100,width:width/unit,height:height/unit,anchorX:(left-icon.left)/unit,anchorY:(top-icon.top)/unit,uiScale:unit/Number(popupRef.current!.dataset.popupBaseUnit || unit),uiWidth:Number(popupRef.current!.dataset.popupBasisWidth || width/unit)};
     layoutRef.current=next;positionRef.current?.();
 
   };

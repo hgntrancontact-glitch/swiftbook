@@ -80,6 +80,9 @@ test('note icon stays on its stored first/last endpoint during scrolling, retain
     assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin-off'));
     await act(async()=>doc.body.dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true})));
     assert.equal(popup().style.visibility,'visible');
+    await click('Mở toolbar Highlight');await flush();
+    assert.equal(model.note.notePopupLayout?.anchorMode,'icon');
+    await click('Thu toolbar Highlight');await flush();
     await click('Đóng ghi chú');
     await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
     assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin'));
