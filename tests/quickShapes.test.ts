@@ -134,3 +134,11 @@ test('straight tools expose start, bend and end controls; traced curves retain o
   assert.deepEqual(quickHandleIndices({...shape,quickPath:'freehand',points:[{x:10,y:20},{x:20,y:30},{x:10,y:20}]}),[0]);
  }
 });
+
+test('permanent and timed rectangles export sharp miter corners, while arrows retain round joins',()=>{
+ for(const temporary of [false,true]){
+  const ctx={lineWidth:0,lineJoin:'round',lineCap:'round',setLineDash(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},stroke(){}} as unknown as CanvasRenderingContext2D;
+  drawQuickShape(ctx,{...shape,quickShape:'rectangle',...(temporary?{expiresAt:1000}:{})},800,1000,1);
+  assert.equal(ctx.lineJoin,'miter');assert.equal(ctx.lineCap,'butt');
+ }
+});

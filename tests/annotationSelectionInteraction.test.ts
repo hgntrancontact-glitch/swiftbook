@@ -151,7 +151,10 @@ test('selecting an existing stroke reopens its editor, changes that stroke and c
   } finally {await h.dispose();}
 });
 
-test('temporary group copies start their own 3-second deadline on release, remain out of saved drawings and keep original deadlines',async()=>{
+test('temporary group copies start their own 3-second deadline on release, remain out of saved drawings and keep original deadlines',async(t)=>{
+  // Exercise gesture time explicitly; a busy host must not expire the fixtures
+  // while React/JSDOM is still dispatching the simulated pointer events.
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
   const h=await harness();try {
     await act(async()=>h.model.ctx.store.add({...fixture().drawings[1],id:'temporary'},'doc'));
     const originalDeadline=h.model.ctx.temporary[0].expiresAt;
@@ -160,13 +163,16 @@ test('temporary group copies start their own 3-second deadline on release, remai
     await h.pointer(h.element('temporary'),'pointerdown',500,560,{altKey:true});
     await h.pointer(h.dom.window,'pointermove',520,580);await h.flush();
     assert.equal(h.model.ctx.previewShapes.length,1);assert.equal(h.model.ctx.temporary.length,1);
+    await act(async()=>t.mock.timers.tick(750));
     const released=Date.now();await h.pointer(h.dom.window,'pointerup',520,580);
     assert.equal(h.model.ctx.previewShapes.length,0);assert.equal(h.model.ctx.temporary.length,2);
     assert.equal(h.model.ctx.temporary.find(s=>s.id==='temporary')!.expiresAt,originalDeadline);
     const copy=h.model.ctx.temporary.find(s=>s.id!=='temporary')!;
     assert.ok(copy.expiresAt>=released+3000);assert.equal(h.model.doc.drawings.length,2);
+    assert.ok(copy.expiresAt>originalDeadline);
     await h.key('Delete');assert.equal(h.model.ctx.temporary.length,1);assert.equal(h.model.doc.boxes.length,1);
     assert.equal(h.model.ctx.temporary[0].expiresAt,originalDeadline);
+    await act(async()=>t.mock.timers.tick(2250));assert.equal(h.model.ctx.temporary.length,0);
   } finally {await h.dispose();}
 });
 

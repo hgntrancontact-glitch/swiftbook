@@ -21,7 +21,9 @@ export type PagePoint = {x:number;y:number;dx:number;dy:number};
  * CSS applies the live gesture only once, without screen-to-page round trips. */
 export function pageNoteGeometry(rect:{x:number;y:number;width:number;height:number;rise:number},zoom:number,above:boolean,popupHeight:number,popupWidth:number,offsetX=0) {
   const icon=HIGHLIGHT_NOTE_ICON_SIZE*zoom,gap=6*zoom;
-  const at:PagePoint={x:rect.x+rect.width,y:above?rect.y+Math.max(0,rect.rise):rect.y+rect.height-Math.max(0,-rect.rise),dx:-icon/2,dy:above?-icon+5*zoom:-5*zoom};
+  // Moving the badge to the last line changes the line, never its attachment
+  // corner: both endpoints use the top-right ink corner.
+  const at:PagePoint={x:rect.x+rect.width,y:rect.y+Math.max(0,rect.rise),dx:-icon/2,dy:-icon+5*zoom};
   const popup:PagePoint={...at,dx:at.dx+icon-popupWidth+offsetX*zoom,dy:above?at.dy-gap-popupHeight:at.dy+icon+gap};
   // Cover the route even when the popup is shifted sideways to fit the view.
   // One pixel of overlap avoids hit-test cracks after device-pixel alignment.

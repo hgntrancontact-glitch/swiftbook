@@ -80,3 +80,22 @@ test('popup layout uses full page bounds so scroll translation preserves dimensi
   assert.deepEqual({...moved,top:moved.top-dy},initial);
  }
 });
+
+test('a readable popup near a page heading chooses adjacent free space instead of shrinking its UI or jumping below unrelated ink',async()=>{
+ const {placeReadableHighlightPopup}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:450,top:220,width:550,height:700},icon={left:630,top:250,width:21,height:21};
+ const ink=[{left:510,top:265,width:145,height:16},{left:510,top:360,width:400,height:70}];
+ const sizes=[{left:0,top:0,width:200,height:180},{left:0,top:0,width:270,height:140}];
+ const r=placeReadableHighlightPopup(icon,sizes,bounds,[icon,...ink],'above',.846);
+ assert.ok(r.width>=200);assert.ok(r.height>=74);assert.ok(r.top<300);
+ for(const o of [icon,...ink])assert.equal(overlaysOverlap(r,o),false);
+ assert.ok(Math.hypot(Math.max(r.left-icon.left-icon.width,icon.left-r.left-r.width,0),Math.max(r.top-icon.top-icon.height,icon.top-r.top-r.height,0))<20);
+});
+
+test('a panel beside its icon keeps the full content height when the adjacent space fits',async()=>{
+ const {placeReadableHighlightPopup}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:0,top:100,width:1000,height:800},icon={left:550,top:120,width:20,height:20};
+ const ink={left:100,top:140,width:470,height:20};
+ const r=placeReadableHighlightPopup(icon,[{left:0,top:0,width:220,height:260}],bounds,[icon,ink],'above',1);
+ assert.equal(r.height,260);assert.equal(overlaysOverlap(r,ink),false);assert.equal(overlaysOverlap(r,icon),false);
+});

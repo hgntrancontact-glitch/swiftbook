@@ -3,7 +3,7 @@ import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
 import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
-import React, { forwardRef, useLayoutEffect, useRef } from 'react';
+import React, { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -25,6 +25,11 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
   ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, aboveSelection = false, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
+    const [portalTarget,setPortalTarget]=useState<HTMLElement|null>(null);
+    const isHighlight=!!(props as Record<string,unknown>)['data-highlight-toolbar'];
+    useLayoutEffect(()=>{
+      if(isHighlight)setPortalTarget(document.getElementById(anchorId)?.closest<HTMLElement>('[data-pdf-page-slot]') || null);
+    },[anchorId,isHighlight]);
     useLayoutEffect(() => {
       const toolbar = toolbarRef.current;
       const scope = scopeId ? document.getElementById(scopeId)?.closest('[data-page-container="true"]') || document : document;
@@ -53,7 +58,6 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         if(highlightId && paper){
           const rows=highlightRows(rects),last=rows.at(-1)!;
           const icon=document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`);
-          const popup=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(highlightId)}"]`);
           // Fit to the complete paper, never its currently visible slice. Scroll
           // translates the layout; it cannot resize or move either panel.
           const limits={left:paper.left+4,top:paper.top+4,width:paper.width-8,height:paper.height-8};
@@ -72,16 +76,19 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
             size=toolbar.getBoundingClientRect();
           }
           const obstacles=icon?[icon.getBoundingClientRect()]:[];
-          // A pinned/manual popup has priority at its existing position. An
-          // automatically docked popup instead yields to this fixed toolbar.
-          if(popup?.closest<HTMLElement>('[data-highlight-note-overlay]')?.dataset.highlightNoteOpen==='true' && toolbar.dataset.highlightPopupFirst==='true')obstacles.push(popup.getBoundingClientRect());
+          for(const panel of document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame],[data-highlight-toolbar],[data-highlight-height]')){
+            if(panel===toolbar || anchors.includes(panel))continue;
+            if(panel.hasAttribute('data-highlight-note-popup-frame') && panel.closest<HTMLElement>('[data-highlight-note-open]')?.dataset.highlightNoteOpen!=='true')continue;
+            const r=panel.getBoundingClientRect();if(r.right>limits.left && r.left<limits.left+limits.width && r.bottom>limits.top && r.top<limits.top+limits.height)obstacles.push(r);
+          }
           const desired={width:size.width,height:Math.min(size.height,420*scale,available>=84*scale?available:limits.height)};
           const placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap);
           toolbar.style.width=`${placed.width/scale}px`;
           toolbar.style.maxHeight=`${placed.height/scale}px`;
           const x=placed.left,y=placed.top;
-          toolbar.style.left=`${snapUiPixel(x,(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y,(window.devicePixelRatio || 1))/scale}px`;
-          toolbar.style.visibility=bounds.bottom<=topLimit || bounds.top>=bottomLimit || bounds.right<=(viewport?.left || 0) || bounds.left>=(viewport?.right || window.innerWidth)?'hidden':'visible';
+          const origin=toolbar.closest<HTMLElement>('[data-pdf-page-slot]')?.getBoundingClientRect();
+          toolbar.style.left=`${snapUiPixel(x-(origin?.left || 0),(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y-(origin?.top || 0),(window.devicePixelRatio || 1))/scale}px`;
+          toolbar.style.visibility='visible';
           window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId,highlightId}}));
           return;
         }
@@ -128,7 +135,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       const schedule = () => { if (!frame) frame = requestAnimationFrame(position); };
       const update = schedule;
       const viewport = anchor.closest<HTMLElement>('.pdf-viewport-container');
-      const wheel = (event: WheelEvent) => { if (viewport) routeAnnotationWheel(event, viewport, toolbar); };
+      const wheel = (event: WheelEvent) => { if (viewport) routeAnnotationWheel(event, viewport, toolbar,isHighlight); };
       if (preserveAnchorGap) toolbar.addEventListener('wheel', wheel, { passive: false });
       const resize = new ResizeObserver(update);
       anchors.forEach(el => resize.observe(el));
@@ -147,7 +154,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       window.addEventListener('annotation-geometry-change', position);
       const popupPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===toolbar.dataset.highlightToolbar && !document.querySelector(`[data-highlight-note-overlay="${CSS.escape(toolbar.dataset.highlightToolbar!)}"][data-highlight-note-interacting]`)) schedule();};
       window.addEventListener('highlight-popup-positioned',popupPositioned);
-      window.addEventListener('scroll', update, true);
+      if(!isHighlight)window.addEventListener('scroll', update, true);
       window.addEventListener('resize', update);
       position();
       return () => {
@@ -163,16 +170,16 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
         window.removeEventListener('scroll', update, true);
         window.removeEventListener('resize', update);
       };
-    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, aboveSelection, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale, offsetX]);
+    }, [anchorId, anchorIds?.join('|'), scopeId, preserveAnchorGap, preferredAbove, aboveSelection, align, fitAnchorEdges, constrainToPage, scaleWithPage, uiScale, offsetX, portalTarget]);
 
     return createPortal(
       <div {...props} ref={node => {
         toolbarRef.current = node;
         if (typeof forwardedRef === 'function') forwardedRef(node);
         else if (forwardedRef) forwardedRef.current = node;
-      }} className={className} style={{ position: 'fixed', zIndex: 90000, left: 0, top: 0, visibility: 'hidden', width: style?.width || 'max-content', flexWrap: fitAnchorEdges ? 'nowrap' : 'wrap', transformOrigin: '0 0' }}>
+      }} className={className} style={{ position: portalTarget?'absolute':'fixed', zIndex: 90000, left: 0, top: 0, visibility: 'hidden', width: style?.width || 'max-content', flexWrap: fitAnchorEdges ? 'nowrap' : 'wrap', transformOrigin: '0 0' }}>
         {children}
-      </div>, document.body
+      </div>, portalTarget || document.body
     );
   }
 );

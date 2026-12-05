@@ -1143,7 +1143,7 @@ function SwiftbookApp() {
       recordDocHistory(docId);
       updateDoc(docId, (d) => ({
         ...d,
-        highlights: d.highlights.map((h) => (h.id === id ? { ...h, note } : h)),
+        highlights: d.highlights.map((h) => (h.id === id ? { ...h, note, noteInitialized:true } : h)),
       }));
     },
     [recordDocHistory, updateDoc]

@@ -20,6 +20,7 @@ export interface HighlightAnnotation {
   color: HighlightColor;
   rects: NormalizedRect[];
   note?: string;
+  noteInitialized?: boolean;
   /** Chosen once for the note; scrolling must never flip its anchor. */
   noteSide?: 'above' | 'below';
   /** User-adjusted UI sizes; independent of selection geometry and PDF zoom. */

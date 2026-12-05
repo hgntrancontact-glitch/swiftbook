@@ -3,153 +3,72 @@ import assert from 'node:assert/strict';
 import React,{act,useState} from 'react';
 import {JSDOM} from 'jsdom';
 import {HighlightOverlay} from '../src/components/HighlightOverlay';
-import type {HighlightAnnotation} from '../src/types';
+import {HIGHLIGHT_COLORS,type HighlightAnnotation,type HighlightColor} from '../src/types';
 
-test('note icon stays on its stored first/last endpoint during scrolling, retains its side, and retains popup hover',async()=>{
-  const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'});
-  const descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0;
-  const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,
-    MutationObserver:dom.window.MutationObserver,CSS:{escape:(id:string)=>id},IS_REACT_ACT_ENVIRONMENT:true,
-    ResizeObserver:class {observe(){}unobserve(){}disconnect(){}},
-    requestAnimationFrame:(fn:FrameRequestCallback)=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:(id:number)=>frames.delete(id)};
-  for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
-  Object.defineProperty(dom.window,'innerWidth',{value:1000});Object.defineProperty(dom.window,'innerHeight',{value:1100});
-  Object.defineProperty(dom.window.HTMLElement.prototype,'offsetHeight',{get(){return 100;}});
-  let pageTop=-1200;
-  dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
-    if(this.hasAttribute('data-highlight-note-icon')) {
-      const badge=this.parentElement!,left=parseFloat(badge.style.left)||0,top=parseFloat(badge.style.top)||0,width=parseFloat(this.style.width)||20,height=width;
-      return {left,top,width,height,right:left+width,bottom:top+height,x:left,y:top,toJSON(){}};
-    }
-    if(this.hasAttribute('data-highlight-note-preview')) {
-      const scale=Number(this.style.getPropertyValue('--highlight-ui-scale')) || 1;
-      return {left:0,top:0,right:236*scale,bottom:100*scale,width:236*scale,height:100*scale,x:0,y:0,toJSON(){}};
-    }
-    const isRect=this.id.includes('-rect-');
-    const left=100+(isRect?parseFloat(this.style.left)*8:0),top=pageTop+(isRect?parseFloat(this.style.top)*10:0);
-    const width=isRect?parseFloat(this.style.width)*8:800,height=isRect?parseFloat(this.style.height)*10:1000;
-    if(this.classList.contains('pdf-viewport-container')) return {left:100,right:900,top:100,bottom:1000,width:800,height:900,x:100,y:100,toJSON(){}};
-    return {left,top,right:left+width,bottom:top+height,width,height,x:left,y:top,toJSON(){}};
-  };
-  const model:{note:HighlightAnnotation;select:(selected:boolean)=>void;selectPaper:()=>void}={} as any;
-  function App(){
-    const [note,setNote]=useState<HighlightAnnotation>({id:'h',pageNumber:1,createdAt:1,text:'Two lines',selectionGeometry:'line',selectionKind:'text',color:'yellow',note:'Hello\nSecond line',
-      rects:[{x:10,y:30,width:70,height:2},{x:10,y:40,width:30,height:2}]}),[selected,select]=useState(false),[selectedPaper,selectPaper]=useState(false);
-    Object.assign(model,{note,select,selectPaper:()=>selectPaper(true)});
-    return React.createElement('div',{className:'pdf-viewport-container'},
-      React.createElement('div',{'data-user-zoom':1,'data-scale':1},
-        React.createElement('div',{'data-pdf-page-slot':true,style:{'--pdf-page-width':'800px'} as any},
-          React.createElement('div',{'data-page-container':true},
-            React.createElement('div',{id:'elevated-annotation-container-1'}),
-            React.createElement(HighlightOverlay,{pageNumber:1,highlights:[note],selectedIds:selectedPaper?['paper']:selected?['h']:[],onDeleteHighlight(){},
-              onUpdateHighlight:(_,updates)=>setNote(old=>({...old,...updates}))})))));
-  }
-  const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!);
-  const flush=async()=>act(async()=>{for(let i=0;i<5;i++){await Promise.resolve();const jobs=[...frames.values()];frames.clear();jobs.forEach(fn=>fn(0));}});
-  try {
-    await act(async()=>root.render(React.createElement(App)));await flush();
-    const doc=dom.window.document,viewport=doc.querySelector('.pdf-viewport-container')!;
-    const icon=()=>doc.querySelector<HTMLElement>('[data-highlight-note-icon]')!;
-    const badge=()=>doc.querySelector<HTMLElement>('[data-highlight-note-badge]')!;
-    const popup=()=>doc.querySelector<HTMLElement>('[data-highlight-note-popup-frame]')!;
-    assert.equal(model.note.noteSide,undefined); // offscreen retained pages cannot choose a side before being read
-    assert.equal(icon().style.visibility,'hidden');
-    pageTop=100;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
-    assert.equal(model.note.noteSide,'above');assert.equal(icon().dataset.popupDirection,'above');
-    assert.equal(parseFloat(badge().style.left),730); // body-level fixed overlay uses screen coordinates
-    assert.equal(parseFloat(badge().style.width),20.7);assert.equal(parseFloat(badge().style.height),20.7);
-    assert.ok(!badge().className.includes('bg-'));assert.ok(!badge().className.includes('border-'));
-    assert.equal(parseFloat(icon().style.width),20.7);assert.ok(icon().className.includes('rounded-full'));assert.ok(icon().className.includes('bg-[#f5c41a]'));
-    assert.ok(badge().contains(icon()));
-    assert.equal(doc.querySelector('[data-highlight-note-side]'),null);
-    await act(async()=>{doc.getElementById('hl-h-rect-0')!.dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});
-    assert.equal(popup().style.visibility,'hidden');
-    await act(async()=>{icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true}));});await flush();
-    assert.equal(popup().style.visibility,'visible');
-    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
-    assert.ok(icon().querySelector('.lucide-chevron-down'));
-    await act(async()=>{
-      icon().dispatchEvent(new dom.window.MouseEvent('mouseout',{bubbles:true,relatedTarget:popup()}));
-      popup().dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true}));
-    });
-    assert.equal(popup().style.visibility,'visible');
-    const click=async(label:string)=>act(async()=>{doc.querySelector(`[aria-label="${label}"]`)!.dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true}));});
-    assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin'));
-    assert.equal(doc.querySelector('[data-highlight-note-mode] .lucide-pin-off'),null);
-    await click('Ghim hiển thị');await flush();
-    assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin-off'));
-    await act(async()=>doc.body.dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true})));
-    assert.equal(popup().style.visibility,'visible');
-    await click('Mở toolbar Highlight');await flush();
-    assert.equal(model.note.notePopupLayout?.anchorMode,'icon');
-    await click('Thu toolbar Highlight');await flush();
-    await click('Đóng ghi chú');
-    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
-    assert.ok(doc.querySelector('[data-highlight-note-mode] .lucide-pin'));
-    const width=popup().style.width,rects=JSON.stringify(model.note.rects),iconSize=icon().style.width;
-    assert.ok(doc.querySelector('[aria-label="Phóng lớn popup ghi chú"]'));
-    await click('Ẩn chỉnh kích thước popup ghi chú');await click('Hiện chỉnh kích thước popup ghi chú');await flush();
-    assert.equal(popup().style.width,width);
-    await click('Phóng lớn popup ghi chú');await flush();
-    const card=doc.querySelector<HTMLElement>('[data-highlight-note-preview]')!;
-    assert.equal(card.style.zoom,'1');assert.equal(card.style.transform,'');
-    assert.ok(Math.abs(Number(card.style.getPropertyValue('--highlight-ui-scale'))-.9*.94*1.1)<1e-9);
-    await click('Thu nhỏ popup ghi chú');await click('Thu nhỏ popup ghi chú');await flush();
-    assert.equal(model.note.notePopupScale,.9);assert.equal(card.style.zoom,'1');
-    assert.ok(Number(card.style.getPropertyValue('--highlight-ui-scale'))<1);
-    await click('Phóng lớn popup ghi chú');await click('Phóng lớn popup ghi chú');await flush();
-    assert.equal(model.note.notePopupScale,1.1);assert.ok(parseFloat(popup().style.width)>parseFloat(width));
-    assert.equal(icon().style.width,iconSize);assert.equal(JSON.stringify(model.note.rects),rects);
-    await click('Ẩn chỉnh kích thước popup ghi chú');await flush();assert.equal(model.note.notePopupScale,1.1);assert.equal(model.note.notePopupControlsOpen,false);
-    const beforeScroll={width:popup().style.width,height:popup().style.height,top:parseFloat(popup().style.top)};
-    pageTop=-250;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
-    assert.equal(popup().style.width,beforeScroll.width);assert.equal(popup().style.height,beforeScroll.height);
-    assert.ok(Math.abs(parseFloat(popup().style.top)-beforeScroll.top+350)<1);
-    assert.equal(icon().dataset.popupDirection,'above');assert.equal(model.note.noteSide,'above');
-    await act(async()=>model.select(true));await flush();
-    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
-    await act(async()=>{
-      const highlight=doc.querySelector('[data-annotation-id="h"]')!;
-      for(const type of ['mousedown','click','contextmenu'])highlight.dispatchEvent(new dom.window.MouseEvent(type,{bubbles:true}));
-    });await flush();
-    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
-    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush(); // moving the interactive overlay between base/elevated portals must not reset the side
-    assert.equal(icon().dataset.popupDirection,'above');
-    const toolbar=doc.querySelector<HTMLElement>('.highlight-popup-toolbar')!,toolbarZoom=Number(toolbar.style.zoom);
-    await click('Ẩn chỉnh kích thước toolbar Highlight');await click('Hiện chỉnh kích thước toolbar Highlight');await click('Phóng lớn toolbar Highlight');await flush();
-    assert.equal(model.note.toolbarScale,1.1);assert.ok(Math.abs(Number(toolbar.style.zoom)-toolbarZoom*1.1)<1e-9);
-    assert.equal(JSON.stringify(model.note.rects),rects);
-    assert.equal(doc.querySelector('[data-annotation-id="h"]')!.className.includes('ring-blue'),false);
-    pageTop=200;await act(async()=>viewport.dispatchEvent(new dom.window.Event('scroll')));await flush();
-    assert.equal(icon().dataset.popupDirection,'above');
-    await act(async()=>model.select(false));await flush();
-    await click('Thu toolbar Highlight');await flush();
-    assert.equal(icon().dataset.popupDirection,'above');
-    const iconClick=async(detail:number)=>act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true,detail})));
-    await iconClick(1);await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
-    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);assert.equal(model.note.noteSide,'below');
-    await iconClick(1);await iconClick(2);
-    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush();
-    await act(async()=>new Promise(resolve=>setTimeout(resolve,280)));await flush();
-    assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
-    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('dblclick',{bubbles:true,detail:2})));await flush();
-    assert.ok(doc.querySelector('.highlight-popup-toolbar'));
-    await click('Thu toolbar Highlight');await flush();assert.equal(doc.querySelector('.highlight-popup-toolbar'),null);
-    await click('Mở toolbar Highlight');await flush();assert.ok(doc.querySelector('.highlight-popup-toolbar'));
-    await act(async()=>new Promise(resolve=>setTimeout(resolve,120)));
-    await act(async()=>doc.querySelector('[data-annotation-id="h"]')!.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true})));await flush();
-    assert.ok(doc.querySelector('.highlight-popup-toolbar')); // moving the same Highlight must only hide the toolbar, not dismiss it
-    const paper=doc.createElement('div');paper.className='sticky-note-paper';paper.dataset.annotationId='paper';
-    const paperControl=doc.createElement('button');paper.appendChild(paperControl);doc.body.appendChild(paper);
-    await act(async()=>icon().dispatchEvent(new dom.window.MouseEvent('mouseover',{bubbles:true})));await flush();
-    assert.equal(popup().style.visibility,'visible');
-    await act(async()=>{paperControl.dispatchEvent(new dom.window.MouseEvent('mousedown',{bubbles:true}));model.selectPaper();});await flush();
-    assert.ok(doc.querySelector('.highlight-popup-toolbar'));
-    await act(async()=>paperControl.dispatchEvent(new dom.window.MouseEvent('mousemove',{bubbles:true})));await flush();
-    assert.equal(popup().style.visibility,'visible');assert.equal(icon().style.visibility,'visible');
-    assert.equal(JSON.stringify(model.note.rects),rects);
-  } finally {
-    await act(async()=>root.unmount());dom.window.close();
-    for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}
-  }
+async function harness(){
+ const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'}),descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0,pageTop=100;
+ const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,MutationObserver:dom.window.MutationObserver,CSS:{escape:(s:string)=>s},getComputedStyle:dom.window.getComputedStyle,IS_REACT_ACT_ENVIRONMENT:true,
+  ResizeObserver:class{observe(){}disconnect(){}},requestAnimationFrame:(fn:FrameRequestCallback)=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:(id:number)=>frames.delete(id)};
+ for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
+ const rect=(left:number,top:number,width:number,height:number)=>({x:left,y:top,left,top,width,height,right:left+width,bottom:top+height,toJSON(){}});
+ dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
+  const e=this as HTMLElement;if(e.classList.contains('pdf-viewport-container'))return rect(100,100,800,900);
+  if(e.hasAttribute('data-highlight-note-icon')){const b=e.parentElement!;return rect(100+parseFloat(b.style.left || '0'),pageTop+parseFloat(b.style.top || '0'),parseFloat(e.style.width || '20'),parseFloat(e.style.height || '20'));}
+  if(e.hasAttribute('data-highlight-note-popup-frame'))return rect(100+parseFloat(e.style.left || '0'),pageTop+parseFloat(e.style.top || '0'),parseFloat(e.style.width || '200'),parseFloat(e.style.height || '100'));
+  if(e.hasAttribute('data-highlight-note-preview')){const unit=Number(e.style.getPropertyValue('--highlight-ui-scale') || 1);return rect(0,0,parseFloat(e.style.width || '236'),Math.max(100,(e.textContent?.split('\n').length || 1)*18+65)*unit);}
+  if(e.hasAttribute('data-highlight-note-body'))return rect(0,0,180,70);
+  if(e.hasAttribute('data-highlight-height'))return rect(100+parseFloat(e.style.left)*8,pageTop+parseFloat(e.style.top)*10,parseFloat(e.style.width)*8,parseFloat(e.style.height)*10);
+  if(e.hasAttribute('data-highlight-toolbar'))return rect(100+parseFloat(e.style.left || '0'),pageTop+parseFloat(e.style.top || '0'),300,120);
+  return rect(100,pageTop,800,1000);
+ };
+ const model:{notes:HighlightAnnotation[];color:HighlightColor}={} as any;
+ function App(){
+  const [notes,setNotes]=useState<HighlightAnnotation[]>([
+   {id:'a',createdAt:1,pageNumber:1,text:'Head',color:'yellow',note:'Ghi chú A',selectionGeometry:'line',rects:[{x:10,y:3,width:35,height:2}]},
+   {id:'b',createdAt:1,pageNumber:1,text:'Two lines',color:'green',note:'Ghi chú B',selectionGeometry:'line',rects:[{x:10,y:30,width:70,height:2},{x:10,y:40,width:30,height:2}]},
+   {id:'c',createdAt:1,pageNumber:1,text:'First setup',color:'yellow',selectionGeometry:'line',rects:[{x:10,y:65,width:35,height:2}]}]);
+  const [color,setColor]=useState<HighlightColor>('yellow');Object.assign(model,{notes,color});
+  return React.createElement('div',{'data-workspace-doc':'doc'},React.createElement('div',{className:'pdf-viewport-container'},React.createElement('div',{'data-user-zoom':1,'data-scale':1},React.createElement('div',{'data-pdf-page-slot':true,style:{'--pdf-page-width':'800px'} as any},React.createElement('div',{'data-page-container':true,'data-page-number':1},React.createElement('div',{id:'elevated-annotation-container-1'}),React.createElement(HighlightOverlay,{pageNumber:1,highlights:notes,
+   onDeleteHighlight:id=>setNotes(old=>old.filter(h=>h.id!==id)),onUpdateHighlight:(id,updates)=>setNotes(old=>old.map(h=>h.id===id?{...h,...updates}:h)),
+   onUpdateHighlightNote:(id,note)=>setNotes(old=>old.map(h=>h.id===id?{...h,note,noteInitialized:true}:h)),
+   onUpdateHighlightColor:(id,color)=>{setColor(color);setNotes(old=>old.map(h=>h.id===id?{...h,color}:h));}}))))));
+ }
+ const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!);
+ const flush=async()=>act(async()=>{for(let i=0;i<8;i++){await Promise.resolve();const jobs=[...frames.values()];frames.clear();jobs.forEach(fn=>fn(0));}});
+ await act(async()=>root.render(React.createElement(App)));await flush();const doc=dom.window.document;
+ const popup=(id:string)=>doc.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${id}"]`)!;
+ const icon=(id:string)=>doc.querySelector<HTMLElement>(`[data-highlight-note-icon="${id}"]`)!;
+ const event=async(e:Element,type:string,detail=1)=>{await act(async()=>e.dispatchEvent(new dom.window.MouseEvent(type,{bubbles:true,detail})));await flush();};
+ const click=async(id:string,label:string)=>event(popup(id).querySelector(`[aria-label="${label}"]`)!,'click');
+ const dbl=async(id:string)=>event(doc.querySelector(`[data-highlight-height][data-annotation-id="${id}"]`)!,'dblclick',2);
+ return {dom,doc,model,popup,icon,click,dbl,event,flush,scroll:async(top:number)=>{pageTop=top;await act(async()=>doc.querySelector('.pdf-viewport-container')!.dispatchEvent(new dom.window.Event('scroll')));await flush();},dispose:async()=>{await act(async()=>root.unmount());dom.window.close();for(const [key,d] of descriptors){if(d)Object.defineProperty(globalThis,key,d);else delete (globalThis as any)[key];}}};
+}
+
+test('noted Highlights open editable popup only; pins are independent, palette shares the default color and empty saved notes keep their popup',async()=>{
+ const h=await harness();try{
+  await h.dbl('a');assert.equal(h.doc.querySelector('.highlight-popup-toolbar'),null);await h.click('a','Ghim hiển thị');
+  await h.event(h.icon('b'),'mouseover');assert.equal(h.popup('a').style.visibility,'visible');assert.equal(h.popup('b').style.visibility,'visible');await h.click('b','Ghim hiển thị');
+  await h.click('b','Đổi màu Highlight');assert.equal(h.popup('b').querySelector('[aria-label="Chỉnh sửa ghi chú"]'),null);
+  await h.click('b','Đổi sang màu Hồng');assert.equal(h.model.color,'pink');assert.equal(h.model.notes.find(n=>n.id==='b')!.color,'pink');
+  await h.click('b','Đóng chọn màu');assert.equal((h.popup('b').querySelector('[aria-label="Đổi màu Highlight"] span') as HTMLElement).style.backgroundColor,'rgb(255, 45, 149)');
+  await h.click('b','Chỉnh sửa ghi chú');assert.ok(h.popup('b').querySelector('textarea'));assert.equal(h.doc.querySelector('.highlight-popup-toolbar'),null);
+  // Save an existing draft through the popup; never resurrect the setup toolbar.
+  await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');assert.ok(h.model.notes.find(n=>n.id==='b')!.noteInitialized);
+  await h.dbl('c');const setup=h.doc.querySelector<HTMLElement>('.highlight-popup-toolbar')!;assert.ok(setup);
+  await h.event([...setup.querySelectorAll('button')].find(e=>e.textContent?.includes('Thêm ghi chú'))!,'click');
+  await h.event([...setup.querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');
+  assert.equal(h.doc.querySelector('.highlight-popup-toolbar'),null);assert.equal(h.model.notes.find(n=>n.id==='c')!.note,'');assert.equal(h.popup('c').style.visibility,'visible');
+  await h.dbl('c');assert.equal(h.doc.querySelector('.highlight-popup-toolbar'),null);assert.equal(h.popup('a').style.visibility,'visible');
+ }finally{await h.dispose();}
+});
+
+test('icons use each line top-right corner; one-line notes cannot switch down, and native page UI never refits while scrolling',async()=>{
+ const h=await harness();try{
+  await h.dbl('a');const card=h.popup('a').querySelector<HTMLElement>('[data-highlight-note-preview]')!;
+  const before=h.icon('a').getBoundingClientRect();await h.event(h.icon('a'),'click');await act(async()=>new Promise(r=>setTimeout(r,280)));await h.flush();assert.equal(h.icon('a').dataset.popupDirection,'above');assert.equal(JSON.stringify(h.icon('a').getBoundingClientRect()),JSON.stringify(before));
+  await h.dbl('b');await h.event(h.icon('b'),'click');await act(async()=>new Promise(r=>setTimeout(r,280)));await h.flush();assert.equal(h.icon('b').dataset.popupDirection,'below');
+  const last=h.doc.getElementById('hl-b-rect-1')!.getBoundingClientRect(),badge=h.icon('b').getBoundingClientRect();assert.ok(badge.bottom<=last.top+5);
+  const unit=card.style.getPropertyValue('--highlight-ui-scale');assert.equal(h.popup('b').querySelector<HTMLElement>('[data-highlight-note-preview]')!.style.getPropertyValue('--highlight-ui-scale'),unit);
+  const old=h.popup('b').getBoundingClientRect(),local=h.popup('b').style.top;await h.scroll(-200);const moved=h.popup('b').getBoundingClientRect();assert.equal(h.popup('b').style.top,local);assert.equal(moved.width,old.width);assert.equal(moved.height,old.height);assert.equal(moved.top-old.top,-300);
+ }finally{await h.dispose();}
 });

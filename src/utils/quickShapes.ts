@@ -92,6 +92,7 @@ export function hitQuickShape(stroke:DrawingStroke,point:DrawingPoint,width:numb
 /** Canvas exports replay the exact same curve/arrow geometry as the SVG overlay. */
 export function drawQuickShape(ctx:CanvasRenderingContext2D,stroke:DrawingStroke,width:number,height:number,scale:number) {
   const g=quickGeometry(stroke,width,height,scale);
+  ctx.lineJoin=stroke.quickShape==='rectangle'?'miter':'round';ctx.lineCap=stroke.quickShape==='rectangle'?'butt':'round';
   ctx.lineWidth=g.lineWidth;ctx.setLineDash(stroke.dashStyle==='dashed'?[6*g.unit,4*g.unit]:[]);
   ctx.beginPath();ctx.moveTo(g.start.x,g.start.y);
   if(g.samples)g.samples.slice(1).forEach(p=>ctx.lineTo(p.x,p.y));

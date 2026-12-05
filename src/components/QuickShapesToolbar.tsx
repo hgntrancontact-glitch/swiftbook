@@ -26,6 +26,7 @@ const pens:{tool:ActiveTool;label:string;icon:typeof Pencil;smart?:boolean}[]=[
 function ShapeToolIcon({icon:Icon,temporary,curved}:{icon:typeof ArrowUpRight;temporary?:boolean;curved?:boolean}) {
   const glyph=(className?:string)=>curved?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 18C14 25 17 20 11 12C5 4 8 0 20 7"/>{Icon===ArrowUpRight&&<path d="M16 1.5 20 7 13.5 8"/>}</svg>:Icon===ArrowUpRight?
     <svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20 20 4"/><path d="M12 4h8v8"/></svg>:
+    Icon===Square?<svg className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter"><rect x="4" y="4" width="16" height="16"/></svg>:
     <Icon className={className} size={24} strokeWidth={1.8} aria-hidden="true"/>;
   return temporary?<span className="drawing-temporary-icon" aria-hidden="true">{glyph('drawing-temporary-gold')}{glyph('drawing-temporary-black')}</span>:glyph();
 }

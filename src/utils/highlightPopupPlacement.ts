@@ -66,3 +66,34 @@ export function highlightPopupDropPage<T extends OverlayRect>(popup:OverlayRect,
   return pages.find(p=>Math.max(0,Math.min(p.left+p.width,popup.left+popup.width)-Math.max(p.left,popup.left))*
     Math.max(0,Math.min(p.top+p.height,popup.top+popup.height)-Math.max(p.top,popup.top))/area>.5) || current;
 }
+
+/** Keep readable UI and search near the owner before sacrificing proximity.
+ * Header/footer stay intact; only the body loses height and becomes scrollable. */
+export function placeReadableHighlightPopup(icon:OverlayRect,sizes:OverlayRect[],bounds:OverlayRect,obstacles:OverlayRect[],side:NoteSide,unit:number,preferred?:{left:number;top:number}) {
+ const gap=6*unit,minHeight=Math.min(88*unit,bounds.height);
+ const distance=(a:OverlayRect,b:OverlayRect)=>Math.hypot(Math.max(a.left-b.left-b.width,b.left-a.left-a.width,0),Math.max(a.top-b.top-b.height,b.top-a.top-a.height,0));
+ const candidates=sizes.flatMap(size=>{
+  const room=highlightPopupRoom(icon,bounds,side,gap);
+  const heights=[size.height,Math.min(size.height,Math.max(minHeight,room)),Math.min(size.height,128*unit),Math.min(size.height,minHeight)];
+  return [...new Set(heights)].flatMap(height=>{
+   const width=Math.min(size.width,bounds.width);height=Math.min(height,bounds.height);
+   const target=preferred || {left:icon.left+icon.width-width,top:side==='above'?icon.top-gap-height:icon.top+icon.height+gap};
+   const at=(left:number,top:number)=>({left:clamp(left,bounds.left,bounds.left+bounds.width-width),top:clamp(top,bounds.top,bounds.top+bounds.height-height),width,height});
+   // Search obstacle edges directly. A Cartesian grid for every width/height
+   // made several pinned notes stall a live zoom frame for seconds.
+   return [at(target.left,target.top),at(icon.left+icon.width+gap,icon.top),at(icon.left-width-gap,icon.top),at(target.left,icon.top+icon.height+gap),
+    at(bounds.left,bounds.top),at(bounds.left+bounds.width-width,bounds.top),at(bounds.left,bounds.top+bounds.height-height),at(bounds.left+bounds.width-width,bounds.top+bounds.height-height),
+    ...obstacles.flatMap(o=>[at(o.left-width-gap,target.top),at(o.left+o.width+gap,target.top),at(target.left,o.top-height-gap),at(target.left,o.top+o.height+gap),
+      at(o.left-width-gap,icon.top),at(o.left+o.width+gap,icon.top),at(icon.left+icon.width-width,o.top-height-gap),at(icon.left+icon.width-width,o.top+o.height+gap)])];
+  });
+ });
+ const desired=sizes[0];
+ const score=(r:OverlayRect)=>{
+  const collision=obstacles.reduce((sum,o)=>sum+Math.max(0,Math.min(r.left+r.width,o.left+o.width)-Math.max(r.left,o.left))*Math.max(0,Math.min(r.top+r.height,o.top+o.height)-Math.max(r.top,o.top)),0);
+  const offSide=side==='above'?r.top+r.height>icon.top:r.top<icon.top+icon.height;
+  const sizeLoss=Math.max(0,1-r.height/Math.max(1,desired.height));
+  return collision*1e7+(preferred?Math.hypot(r.left-preferred.left,r.top-preferred.top):distance(r,icon))*100+
+    (offSide?20:0)+sizeLoss*25+Math.abs(r.width-desired.width)*.03+Math.hypot(r.left+r.width-icon.left-icon.width,r.top+r.height/2-icon.top)*.01;
+ };
+ return candidates.sort((a,b)=>score(a)-score(b))[0];
+}

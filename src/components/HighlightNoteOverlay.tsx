@@ -1,5 +1,4 @@
-import {highlightPopupDropPage,highlightPopupRoom,highlightPopupScale,placeHighlightPopup} from '../utils/highlightPopupPlacement';
-import {overlaysOverlap,placeOverlayNear} from '../utils/overlayPlacement';
+import {highlightPopupDropPage,highlightPopupScale,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { initialNoteSide, pageNoteGeometry, type PagePoint } from '../utils/pageNoteGeometry';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -22,7 +21,6 @@ interface Props {
   showPopup: boolean;
   onEnter: () => void;
   onLeave: () => void;
-  onEdit: () => void;
   toolbarOpen?: boolean;
   popupFirst?:boolean;
   onPosition?:(layout:NonNullable<HighlightAnnotation['notePopupLayout']>)=>void;
@@ -36,14 +34,13 @@ const ICON_SIZE = HIGHLIGHT_NOTE_ICON_SIZE;
 const ICON_GLYPH_SIZE = HIGHLIGHT_NOTE_GLYPH_SIZE;
 const POPUP_WIDTH = 236;
 const POPUP_GAP = 6;
-// Survives switching a Highlight between its base/elevated renderer. The page
-// element is weakly held, so closing/virtualizing a document releases its cache.
-const automaticWidths=new WeakMap<HTMLElement,Map<string,{key:string;width:number}>>();
-
-
 // Full-page coordinates follow scrolling without refitting to the visible slice.
-export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScale=1, onSideChange, scopeId, owner, highlightId, mode, showPopup, onEnter, onLeave, onEdit, toolbarOpen=false,popupFirst=false,onPosition, layout, onLayoutChange, children }: Props) {
+export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScale=1, onSideChange, scopeId, owner, highlightId, mode, showPopup, onEnter, onLeave, toolbarOpen=false,popupFirst=false,onPosition, layout, onLayoutChange, children }: Props) {
   const [iconSide,setIconSide]=useState(side || 'above');
+  // Keep a stable portal host when a popup is dropped onto another page. Moving
+  // this host preserves the editor draft while keeping scrolling fully native.
+  const [popupHost]=useState(()=>{const e=document.createElement('div');e.className='absolute inset-0 pointer-events-none z-[91000]';return e;});
+  useLayoutEffect(()=>()=>popupHost.remove(),[popupHost]);
   const interactionPending=useRef(false);
   const layoutRef=useRef(layout);
   if(!interactionPending.current)layoutRef.current=layout;
@@ -54,6 +51,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   const clickTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   React.useEffect(()=>()=>{if(clickTimer.current)clearTimeout(clickTimer.current);},[]);
   const moveSide=()=>{
+    if(anchorId===bottomAnchorId)return;
     const next=directionRef.current==='above'?'below':'above';
     sideRef.current.side=next;placementRef.current=null;directionRef.current=next;
     layoutRef.current=undefined;callbacks.current.onLayoutChange?.(undefined);
@@ -98,8 +96,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const dpr=window.devicePixelRatio || 1;
       const sized=(pixels:number)=>`${pixels*live}px`;
       const aligned=(point:PagePoint)=>({
-        left:`${snapUiPixel(slot.left+slot.width*point.x/100+point.dx*live,dpr)}px`,
-        top:`${snapUiPixel(slot.top+slot.height*point.y/100+point.dy*live,dpr)}px`,
+        left:`${snapUiPixel(slot.width*point.x/100+point.dx*live,dpr)}px`,
+        top:`${snapUiPixel(slot.height*point.y/100+point.dy*live,dpr)}px`,
       });
       const iconSize=ICON_SIZE*factor;
       if(rootRef.current) rootRef.current.dataset.highlightNoteScale=String(factor*live);
@@ -113,55 +111,34 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       }
       const glyph=icon.querySelector('svg');
       if(glyph) glyph.style.width=glyph.style.height=sized(ICON_GLYPH_SIZE*factor);
-      const viewport=anchor.closest('.pdf-viewport-container')?.getBoundingClientRect();
-      const popup = popupRef.current;
-      if (!popup) return;
-      const screenTop = Math.max(8, (document.getElementById('app-header')?.getBoundingClientRect().bottom || 0) + 4);
-      const screenBottom = window.innerHeight - 8;
-      if(rootRef.current && viewport)rootRef.current.style.clipPath=`inset(${Math.max(screenTop,viewport.top)}px ${Math.max(0,window.innerWidth-viewport.right)}px ${Math.max(0,window.innerHeight-viewport.bottom)}px ${Math.max(0,viewport.left)}px)`;
-      const iconTop = Math.max(screenTop, (viewport?.top || 0) + 4,slot.top+4);
-      const iconBottom = Math.min(screenBottom, (viewport?.bottom || window.innerHeight) - 4,slot.bottom-4);
-      // Retained/virtual pages can mount far outside the view. Choose a side
-      // only when the note first reaches its real, measured visible page.
-      if(!placementRef.current && !sideRef.current.side &&
-        (slot.width<=0 || slot.height<=0 || lastRect.bottom<iconTop || firstRect.top>iconBottom)) {
-        icon.style.visibility='hidden';
-        if(badge) badge.style.visibility='hidden';
-
-        popup.style.visibility='hidden';
-        if(bridgeRef.current) bridgeRef.current.style.visibility='hidden';
-        return;
-      }
+      const popup=popupRef.current;if(!popup)return;
+      if(slot.width<=0 || slot.height<=0)return;
       // Freezing a pinned default preview must not convert its icon anchor to
       // a manual page position. Those coordinate systems scale differently.
       const saved=layoutRef.current;
       const custom=saved?.anchorMode==='icon' || (saved?.automatic && !saved.anchorMode)?undefined:saved;
-      const text=popup.querySelector('[data-highlight-note-text]')?.textContent || '';
-      const preferredWidth=Math.max(POPUP_WIDTH,Math.min(360,Math.max(...text.split('\n').map(line=>line.length))*6.5+24));
       const ownerPage=anchor.closest<HTMLElement>('[data-page-container]')!;
       const pages=[...((anchor.closest('[data-workspace-doc]') || scope).querySelectorAll<HTMLElement>('[data-page-container]'))];
       const popupPage=pages.find(el=>custom?.pageNumber!==undefined && Number(el.dataset.pageNumber)===custom.pageNumber) || ownerPage;
       const popupPaper=popupPage.getBoundingClientRect();
+      const targetSlot=popupPage.closest<HTMLElement>('[data-pdf-page-slot]') || portalTarget;
+      if(popupHost.parentElement!==targetSlot)targetSlot.appendChild(popupHost);
+      popupHost.dataset.highlightNoteOpen=String(showPopup);
       const bounds={left:popupPaper.left+4,top:popupPaper.top+4,width:Math.max(1,popupPaper.width-8),height:Math.max(1,popupPaper.height-8)};
       const baseUnit=uiZoom*HIGHLIGHT_NOTE_SIZE*popupScale;
       // Fit the UI unit, rather than wrapping the same large text into an ever
       // narrower column at small zooms. The card keeps its layout and its side.
-      let unit=highlightPopupScale(uiZoom*HIGHLIGHT_NOTE_SIZE*popupScale,preferredWidth,bounds.width);
+      let unit=highlightPopupScale(baseUnit,POPUP_WIDTH,bounds.width);
       const gap=POPUP_GAP*factor;
-      let direction=sideRef.current.side || placementRef.current?.direction || directionRef.current;
+      let direction=anchorId===bottomAnchorId?'above':sideRef.current.side || placementRef.current?.direction || directionRef.current;
       if(!placementRef.current) {
-        direction=sideRef.current.side || initialNoteSide(firstRect.top,lastRect.bottom,bounds.top,bounds.top+bounds.height,(iconSize+gap)*live+80*unit);
+        direction=anchorId===bottomAnchorId?'above':sideRef.current.side || initialNoteSide(firstRect.top,lastRect.bottom,bounds.top,bounds.top+bounds.height,(iconSize+gap)*live+80*unit);
         placementRef.current={direction};
-        if(!sideRef.current.side)sideRef.current.onSideChange(direction);
+        if(!sideRef.current.side || (anchorId===bottomAnchorId && sideRef.current.side!=='above'))sideRef.current.onSideChange(direction);
       }
       if(directionRef.current!==direction)setIconSide(direction);
       directionRef.current=direction;
-      const widthKey=`${direction}:${text}`;
-      let pageWidths=automaticWidths.get(portalTarget);
-      if(!pageWidths){pageWidths=new Map();automaticWidths.set(portalTarget,pageWidths);}
-      const cached=pageWidths.get(highlightId),automaticWidth=cached?.key===widthKey?cached.width:undefined;
-      unit=interaction.current?.unit || highlightPopupScale(baseUnit*(custom?.uiScale || 1),custom?.uiWidth || automaticWidth || preferredWidth,bounds.width);
-      if(!interaction.current && custom?.pageWidth)unit=Math.min(unit,popupPaper.width/custom.pageWidth*popupScale);
+      unit=interaction.current?.unit || highlightPopupScale(baseUnit,POPUP_WIDTH,bounds.width);
       const end=direction==='above'?anchor:bottomAnchor!;
       const geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
         width:parseFloat(end.style.width)||0,height:parseFloat(end.style.height)||0,rise:Number(end.dataset.highlightRise || 0)},factor,direction==='above',0,0);
@@ -170,11 +147,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const iconX=slot.left+slot.width*geometry.icon.x/100+geometry.icon.dx*live;
       const iconY=slot.top+slot.height*geometry.icon.y/100+geometry.icon.dy*live;
       const iconBounds={left:iconX,top:iconY,width:iconSize*live,height:iconSize*live};
-      // Only visibility depends on the viewport. Sizes and placement always use
-      // the full assigned page, including while its top scrolls out of view.
-      icon.style.visibility=iconY+iconBounds.height<iconTop || iconY>iconBottom?'hidden':'visible';
-      if(badge)badge.style.visibility=icon.style.visibility;
-      const room=highlightPopupRoom(iconBounds,bounds,direction,gap*live);
+      icon.style.visibility='visible';if(badge)badge.style.visibility='visible';
+      if(!showPopup && !interaction.current){popup.style.visibility='hidden';if(bridgeRef.current)bridgeRef.current.style.visibility='hidden';return;}
       const card=popup.firstElementChild as HTMLElement|null,inner=card?.firstElementChild as HTMLElement|null;
       popup.dataset.popupUnit=String(unit);popup.dataset.popupBaseUnit=String(baseUnit);
       popup.style.borderRadius=`${12*unit}px`;popup.style.overflow='visible';
@@ -183,67 +157,34 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         card.style.setProperty('--highlight-ui-scale',String(unit));
         card.style.setProperty('--panel-ui-scale',String(unit));
       }
-      let cardWidth=Math.min(bounds.width,(custom?.width || automaticWidth || preferredWidth)*unit);
+      let cardWidth=Math.min(bounds.width,Math.max(POPUP_WIDTH,custom?.width || POPUP_WIDTH)*unit);
       const measure=(width:number)=>{
         popup.style.width=`${width}px`;popup.style.height='';popup.style.maxHeight='none';
         if(card){card.style.width=`${width}px`;card.style.height='';card.style.maxHeight='none';}
         if(inner){inner.style.height='';inner.style.maxHeight='none';}
         return card?.getBoundingClientRect().height || 100*unit;
       };
-      let height=custom?custom.height*unit:measure(cardWidth);
-      if(!custom && automaticWidth===undefined && height>room) {
-        const maxWidth=Math.min(420*unit,bounds.width);
-        cardWidth=Math.min(maxWidth,cardWidth*Math.sqrt(height/Math.max(72*unit,room)));
-        height=measure(cardWidth);
-        if(height>room && cardWidth<maxWidth){cardWidth=maxWidth;height=measure(cardWidth);}
-      }
+      const sizes=[...new Set([cardWidth,...(!custom?[Math.min(320*unit,bounds.width),Math.min(380*unit,bounds.width)]:[])])].map(width=>({left:0,top:0,width,height:Math.min(custom?Math.max(88,custom.height)*unit:measure(width),320*unit,bounds.height)}));
+      let height=sizes[0].height;
       const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]');
-      // At small zooms the paper's top band shrinks faster than note UI. Fit
-      // the header/footer plus one scrollable line before considering a lateral
-      // fallback; never jump below the Highlight just to keep oversized chrome.
-      const chrome=Math.max(0,(card?.getBoundingClientRect().height || height)-(body?.getBoundingClientRect().height || 0));
-      let minimumHeight=chrome+16*unit;
-      if(!custom && room<minimumHeight && room>1){
-        const fit=room/minimumHeight;unit*=fit;cardWidth*=fit;
-        popup.dataset.popupUnit=String(unit);
-        if(card){card.style.setProperty('--highlight-ui-scale',String(unit));card.style.setProperty('--panel-ui-scale',String(unit));}
-        height=measure(cardWidth);minimumHeight=room;
-      }
-      if(!custom && automaticWidth===undefined)pageWidths.set(highlightId,{key:widthKey,width:cardWidth/unit});
       const preferred=custom?(custom.pageNumber!==undefined?
         {left:popupPaper.left+custom.x*popupPaper.width/100,top:popupPaper.top+custom.y*popupPaper.height/100}:
         custom.anchorX!==undefined && custom.anchorY!==undefined?{left:iconX+custom.anchorX*unit,top:iconY+custom.anchorY*unit}:undefined):undefined;
       const toolbar=document.querySelector<HTMLElement>(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`);
       const toolbarRect=toolbarOpen && toolbar?toolbar.getBoundingClientRect():null;
       const dragging=!!interaction.current;
-      const obstacles=[iconBounds,...[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar]')]
-        .filter(el=>!(el===toolbar && popupFirst && !settleRef.current))
+      const obstacles=[iconBounds,...[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar],[data-highlight-note-popup-frame]')]
+        .filter(el=>el!==popup && !(el===toolbar && popupFirst && !settleRef.current) &&
+          (!el.hasAttribute('data-highlight-note-popup-frame') || el.closest<HTMLElement>('[data-highlight-note-open]')?.dataset.highlightNoteOpen==='true'))
         .map(el=>el.getBoundingClientRect())
         .filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height)];
-      let placed=placeHighlightPopup(iconBounds,{width:cardWidth,height},bounds,direction,gap*live);
-      let docked=false;
-      if(dragging && preferred){
-        placed={...preferred,width:cardWidth,height};
-      }else if(custom && preferred){
-        // A saved layout is page-relative. Rechecking against the full page is
-        // translation invariant: scrolling cannot collapse it or change rows.
-        placed=placeOverlayNear(iconBounds,{width:cardWidth,height},bounds,obstacles,preferred,4,true,{width:236*unit,height:84*unit});
-      }else{
-        if(room<minimumHeight-.5)placed=placeOverlayNear(iconBounds,{width:cardWidth,height:Math.max(minimumHeight,height)},bounds,obstacles,{left:placed.left,top:placed.top},4,true,{width:236*unit,height:minimumHeight});
-        if(toolbarRect && !popupFirst && overlaysOverlap(placed,toolbarRect,4)){
-          const x=toolbarRect.right+6*unit,available=bounds.left+bounds.width-x;
-          if(available>=236*unit){cardWidth=Math.min(cardWidth,available);height=measure(cardWidth);
-            placed={left:x,top:toolbarRect.top,width:cardWidth,height:Math.min(height,bounds.top+bounds.height-toolbarRect.top)};
-          }
-          placed=placeOverlayNear(iconBounds,placed,bounds,obstacles,placed,4,true,{width:236*unit,height:84*unit});docked=true;
-        }else if(obstacles.some(o=>overlaysOverlap(placed,o,3))){
-          placed=placeOverlayNear(iconBounds,placed,bounds,obstacles,placed,4,true,{width:236*unit,height:84*unit});
-        }
-      }
+      let placed=dragging && preferred?{...preferred,width:cardWidth,height}:
+        placeReadableHighlightPopup(iconBounds,sizes,bounds,obstacles,direction,unit,preferred);
+      const docked=!custom && !!toolbarRect;
       settleRef.current=false;
       popup.dataset.popupDocked=String(docked || !!custom?.automatic);
       popup.dataset.popupPage=popupPage.dataset.pageNumber || '';
-      const basis=custom?.uiWidth || pageWidths.get(highlightId)?.width || preferredWidth;
+      const basis=custom?.uiWidth || POPUP_WIDTH;
       popup.dataset.popupBasisWidth=String(basis);
       const placedLayout={x:(placed.left-popupPaper.left)/popupPaper.width*100,y:(placed.top-popupPaper.top)/popupPaper.height*100,
         pageNumber:Number(popupPage.dataset.pageNumber || ownerPage.dataset.pageNumber || 1),pageWidth:popupPaper.width/unit*popupScale,anchorMode:(!custom && !docked?'icon':'page') as 'icon'|'page',width:placed.width/unit,height:placed.height/unit,
@@ -256,8 +197,9 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       popup.style.setProperty('--highlight-popup-height',sized(height));
       if(card){card.style.width=sized(cardWidth);card.style.height='100%';card.style.maxHeight='100%';card.style.overflow='hidden';}
       if(inner){inner.style.height='100%';inner.style.maxHeight='100%';inner.style.overflow='hidden';}
-      Object.assign(popup.style,aligned(geometry.popup));
-      popup.style.visibility=showPopup && placed.top+placed.height>Math.max(screenTop,viewport?.top || 0) && placed.top<Math.min(screenBottom,viewport?.bottom || screenBottom)?'visible':'hidden';popup.dataset.popupDirection=direction;
+      const popupSlot=targetSlot.getBoundingClientRect();
+      popup.style.left=`${snapUiPixel(placed.left-popupSlot.left,dpr)}px`;popup.style.top=`${snapUiPixel(placed.top-popupSlot.top,dpr)}px`;
+      popup.style.visibility=showPopup?'visible':'hidden';popup.dataset.popupDirection=direction;
       popup.dataset.scrollable=String(!!body && body.scrollHeight>body.clientHeight+1);
       // Opening order decides which panel yields; publish only changed geometry.
       const positioned=[showPopup,placed.left,placed.top,placed.width,placed.height,iconX,iconY].join(':');
@@ -277,7 +219,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
           [[iconRight,iconY],[cardX,popupY],[cardX,cardBottom],[iconRight,iconBottom]];
         const bridgeLeft=Math.min(...points.map(p=>p[0]))-1,bridgeTop=Math.min(...points.map(p=>p[1]))-1;
         const bridgeWidth=Math.max(...points.map(p=>p[0]))-bridgeLeft+1,bridgeHeight=Math.max(...points.map(p=>p[1]))-bridgeTop+1;
-        bridge.style.left=`${bridgeLeft}px`;bridge.style.top=`${bridgeTop}px`;
+        bridge.style.left=`${bridgeLeft-slot.left}px`;bridge.style.top=`${bridgeTop-slot.top}px`;
         bridge.style.width=sized(bridgeWidth/live);bridge.style.height=sized(bridgeHeight/live);
         bridge.style.clipPath=`polygon(${points.map(p=>`${(p[0]-bridgeLeft)/bridgeWidth*100}% ${(p[1]-bridgeTop)/bridgeHeight*100}%`).join(',')})`;
         bridge.style.visibility=showPopup && popupPage===ownerPage && icon.style.visibility==='visible'?'visible':'hidden';
@@ -287,16 +229,16 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     // Keep wheel/pinch routing identical while hovering the note body.
     const viewport = anchor.closest<HTMLElement>('.pdf-viewport-container');
     const wheel = (event: WheelEvent) => {
-      if (viewport) routeAnnotationWheel(event, viewport, popupRef.current);
+      if (viewport) routeAnnotationWheel(event, viewport, popupRef.current,!!popupRef.current?.contains(event.target as Node));
     };
     viewport?.addEventListener('pdf-zoom-end', position);
     viewport?.addEventListener('pdf-zoom-frame', position);
     const pan=()=>{if(viewport?.dataset.zoomGesture!=='true') position();};
     viewport?.addEventListener('pdf-viewport-pan', pan);
     const root = rootRef.current;
-    root?.addEventListener('wheel', wheel, { passive: false });
+    root?.addEventListener('wheel', wheel, { passive: false });popupHost.addEventListener('wheel',wheel,{passive:false});
     const schedule=()=> {if(!frame) frame=requestAnimationFrame(()=>{frame=0;position();});};
-    viewport?.addEventListener('scroll',schedule,{passive:true});
+
     const body=popupRef.current?.querySelector('[data-highlight-note-body]');
     const resize = new ResizeObserver(schedule);
     resize.observe(portalTarget);
@@ -310,7 +252,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     if (popupRef.current) mutation.observe(popupRef.current, { childList: true, characterData: true, subtree: true });
     const toolbarPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===highlightId && !interaction.current)schedule();};
     const reset=(event:Event)=>{if((event as CustomEvent).detail?.highlightId!==highlightId)return;
-      layoutRef.current=undefined;popupRef.current!.dataset.popupDocked='false';automaticWidths.get(portalTarget)?.delete(highlightId);
+      layoutRef.current=undefined;popupRef.current!.dataset.popupDocked='false';
       callbacks.current.onLayoutChange?.(undefined);position();
     };
     window.addEventListener('annotation-toolbar-positioned',toolbarPositioned);
@@ -323,7 +265,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       viewport?.removeEventListener('pdf-zoom-frame', position);
       viewport?.removeEventListener('pdf-viewport-pan', pan);
       viewport?.removeEventListener('scroll',schedule);
-      root?.removeEventListener('wheel', wheel);
+      root?.removeEventListener('wheel', wheel);popupHost.removeEventListener('wheel',wheel);
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutation.disconnect();
@@ -355,8 +297,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     const {rect:r,page,corner,unit}=own,dx=event.clientX-own.x,dy=event.clientY-own.y;
     let left=r.left,top=r.top,right=r.right,bottom=r.bottom;
     if(corner===undefined){left+=dx;right+=dx;top+=dy;bottom+=dy;}
-    else {if(corner===0 || corner===3)left=Math.min(right-160*unit,left+dx);else right=Math.max(left+160*unit,right+dx);
-      if(corner<2)top=Math.min(bottom-70*unit,top+dy);else bottom=Math.max(top+70*unit,bottom+dy);}
+    else {if(corner===0 || corner===3)left=Math.min(right-236*unit,left+dx);else right=Math.max(left+236*unit,right+dx);
+      if(corner<2)top=Math.min(bottom-88*unit,top+dy);else bottom=Math.max(top+88*unit,bottom+dy);}
     const width=right-left,height=bottom-top;
     const icon=iconRef.current!.getBoundingClientRect();
     const next={pageNumber:actualLayout.current?.pageNumber,pageWidth:page.width/unit*popupScale,anchorMode:'page' as const,x:(left-page.left)/page.width*100,y:(top-page.top)/page.height*100,width:width/unit,height:height/unit,anchorX:(left-icon.left)/unit,anchorY:(top-icon.top)/unit,uiScale:unit/Number(popupRef.current!.dataset.popupBaseUnit || unit),uiWidth:Number(popupRef.current!.dataset.popupBasisWidth || width/unit)};
@@ -383,7 +325,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
   };
   return portalTarget ? createPortal(
-    <div ref={rootRef} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} className="fixed inset-0 pointer-events-none z-[91000]" onMouseLeave={event => {
+    <div ref={rootRef} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} className="absolute inset-0 pointer-events-none z-[91000]" onMouseLeave={event => {
       if (event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget)) return;
       if(event.relatedTarget instanceof Element && event.relatedTarget.closest(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`))return;
       if(event.relatedTarget instanceof Element && event.relatedTarget.closest('.sticky-note-paper'))return;
@@ -416,13 +358,13 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       </div>
       {<>
         <div ref={bridgeRef} className="absolute z-[89999]" style={{ visibility: 'hidden', pointerEvents: mode === 'auto' ? 'auto' : 'none' }} />
-        <div ref={popupRef} data-highlight-note-popup-frame={highlightId} onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onPointerDown={event=>startPopup(event)} onPointerMove={movePopup} onPointerUp={event=>finishPopup(event)} onPointerCancel={event=>finishPopup(event,true)} className="absolute rounded-xl z-[90001]" style={{ left: 0, top: 0, visibility: 'hidden', pointerEvents: mode === 'transparent' ? 'none' : 'auto' }}>
+        {createPortal(<div ref={popupRef} data-highlight-note-popup-frame={highlightId} data-highlight-note-overlay={highlightId} data-highlight-note-owner={owner} data-highlight-note-open={showPopup} onMouseEnter={onEnter} onMouseLeave={onLeave} onMouseDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onDoubleClick={event=>event.stopPropagation()} onPointerDown={event=>startPopup(event)} onPointerMove={movePopup} onPointerUp={event=>finishPopup(event)} onPointerCancel={event=>finishPopup(event,true)} className="absolute rounded-xl z-[90001]" style={{ left: 0, top: 0, visibility: 'hidden', pointerEvents: mode === 'transparent' ? 'none' : 'auto' }}>
           {children}
           {[0,1,2,3].map(corner=><div key={corner} data-highlight-popup-resize={corner} aria-label={`Đổi kích thước popup góc ${corner+1}`}
             style={{position:'absolute',width:16,height:16,zIndex:2,left:corner===0 || corner===3?-7:undefined,right:corner===1 || corner===2?-7:undefined,top:corner<2?-7:undefined,bottom:corner>=2?-7:undefined,pointerEvents:'auto',cursor:corner%2?'nesw-resize':'nwse-resize',touchAction:'none'}}
             onPointerDown={event=>startPopup(event,corner)} onPointerMove={movePopup} onPointerUp={event=>finishPopup(event)} onPointerCancel={event=>finishPopup(event,true)}/>)}
-        </div>
+        </div>,popupHost)}
       </>}
-    </div>, document.body
+    </div>, portalTarget
   ) : null;
 }

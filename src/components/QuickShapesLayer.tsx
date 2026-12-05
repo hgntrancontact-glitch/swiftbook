@@ -11,7 +11,7 @@ type Props={fileId:string;pageNumber:number;width:number;height:number;scale:num
   selectedIds?:string[];onSelect?:(id:string,shift:boolean)=>void};
 export function QuickShapeVisual({shape,width,height,scale}:{shape:DrawingStroke;width:number;height:number;scale:number}) {
   const g=quickGeometry(shape,width,height,scale);
-  return <g fill="none" stroke={shape.color} strokeWidth={g.lineWidth} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
+  return <g fill="none" stroke={shape.color} strokeWidth={g.lineWidth} strokeLinecap={shape.quickShape==='rectangle'?'butt':'round'} strokeLinejoin={shape.quickShape==='rectangle'?'miter':'round'} pointerEvents="none">
     <path d={g.shaft} strokeDasharray={shape.dashStyle==='dashed'?`${6*g.unit} ${4*g.unit}`:undefined} />
     {g.head && <path d={g.head} />}
   </g>;

@@ -28,7 +28,7 @@ test('local note geometry stays attached to the right ink edge of a sloping scan
   const g=pageNoteGeometry(rect,1,true,84,188.16);
   assert.equal(g.icon.x,86);assert.equal(g.icon.y,30);
   const below=pageNoteGeometry(rect,1,false,84,188.16);
-  assert.equal(below.icon.y,31.6);
+  assert.equal(below.icon.y,30);
   assert.equal(g.popup.dy+84,g.bridge.dy+1);
 });
 

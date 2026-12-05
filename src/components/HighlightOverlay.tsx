@@ -1,4 +1,5 @@
-import {Maximize2,Minimize2,RotateCcw} from 'lucide-react';
+import {HighlightNoteCard} from './HighlightNoteCard';
+import {AnnotationScrollArea} from './AnnotationScrollArea';
 import {PanelSizeControls} from './PanelSizeControls';
 import {noteSizeMultiplier} from '../utils/stickyNoteGeometry';
 import { HighlightNoteText } from './HighlightNoteText';
@@ -10,7 +11,7 @@ import { noteLineAnchors } from '../utils/pageNoteGeometry';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { HighlightAnnotation, HIGHLIGHT_COLORS, HighlightColor, NormalizedRect } from '../types';
-import { Trash2, MessageSquare, Edit3, X, Pin, PinOff, Eye } from 'lucide-react';
+import { Trash2, MessageSquare, Edit3, X } from 'lucide-react';
 
 // Helper to merge contiguous/overlapping line rects into unified solid blocks without seam lines
 function mergeContiguousRects(rects: NormalizedRect[]): NormalizedRect[] {
@@ -66,7 +67,7 @@ interface HighlightOverlayProps {
   elevatedContainerId?: string;
 }
 
-export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
+const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
   pageNumber,
   highlights,
   onDeleteHighlight,
@@ -85,7 +86,15 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   useEffect(()=>{
     if(activeHighlightId && !pageHighlights.some(hl=>hl.id===activeHighlightId))setActiveHighlightId(null);
   },[activeHighlightId,pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
-  const noteInteraction=useRef(false);
+  const noteInteraction=useRef(false),noteEditing=useRef(false);
+  const leaveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const lastDistance=useRef(Infinity);
+  const cancelLeave=()=>{if(leaveTimer.current)clearTimeout(leaveTimer.current);leaveTimer.current=null;};
+  const queueLeave=()=>{
+    if(leaveTimer.current || noteEditing.current || previewMode!=='auto' || Date.now()<resetUntil.current)return;
+    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;if(!noteEditing.current)setHoveredNoteHlId(null);},650);
+  };
+  useEffect(()=>()=>cancelLeave(),[]);
   useEffect(()=>{
     const down=(event:PointerEvent)=>{noteInteraction.current=event.target instanceof Element && !!event.target.closest('.sticky-note-paper,[data-note-size-controls]');};
     const up=()=>{noteInteraction.current=false;};
@@ -122,12 +131,12 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   const isPinching = () => !!document.querySelector('.pdf-viewport-container[data-zoom-gesture="true"]');
   const openNotePreview = (id: string) => {
     if (isPinching()) return;
-    focusHighlight(id);
+    cancelLeave();lastDistance.current=Infinity;focusHighlight(id);
     if (previewIdRef.current !== id) setPreviewMode('auto');
     setHoveredNoteHlId(id);
   };
   const closeNotePreview = () => {
-    previewHold.current=null;
+    cancelLeave();noteEditing.current=false;previewHold.current=null;
     resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);
     setHoveredNoteHlId(null);
     setPreviewMode('auto');
@@ -137,17 +146,17 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   useEffect(() => {
     const handleFocus = (event: Event) => {
       const { owner, id } = (event as CustomEvent).detail;
-      if (owner !== previewOwner || id !== previewIdRef.current) {
+      if (previewMode==='auto' && !noteEditing.current && (owner !== previewOwner || id !== previewIdRef.current)) {
         setHoveredNoteHlId(null);
         setPreviewMode('auto');
       }
     };
     window.addEventListener('highlight-note-focus', handleFocus);
     return () => window.removeEventListener('highlight-note-focus', handleFocus);
-  }, [previewOwner]);
+  }, [previewOwner,previewMode]);
 
   useEffect(() => {
-    if (!hoveredNoteHlId || !highlights.some(hl => hl.id === hoveredNoteHlId && hl.pageNumber === pageNumber && hl.note)) {
+    if (!hoveredNoteHlId || !highlights.some(hl => hl.id === hoveredNoteHlId && hl.pageNumber === pageNumber && (hl.note!==undefined || hl.noteInitialized))) {
       setHoveredNoteHlId(null);
       setPreviewMode('auto');
     }
@@ -156,19 +165,21 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
   useEffect(() => {
     if (!hoveredNoteHlId || previewMode !== 'auto') return;
     const onMove = (event: MouseEvent) => {
-      if (isPinching() || noteInteraction.current || Date.now()<resetUntil.current) return;
+      if (isPinching() || noteInteraction.current || noteEditing.current || Date.now()<resetUntil.current) return;
       const target = event.target as Node;
       const overlay = [...document.querySelectorAll<HTMLElement>('[data-highlight-note-overlay]')]
         .find(el => el.dataset.highlightNoteOverlay === hoveredNoteHlId && el.dataset.highlightNoteOwner === previewOwner);
-      const popup=overlay?.querySelector('[data-highlight-note-popup-frame]')?.getBoundingClientRect();
-      if(popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12)return;
-      if (overlay?.contains(target)){previewHold.current=null;return;}
+      const popupElement=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(hoveredNoteHlId)}"]`);
+      const popup=popupElement?.getBoundingClientRect();
+      if(popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12){cancelLeave();return;}
+      if (overlay?.contains(target) || popupElement?.contains(target)){cancelLeave();lastDistance.current=Infinity;return;}
       if(overlay?.hasAttribute('data-highlight-note-interacting'))return;
       if(target instanceof Element && target.closest('.sticky-note-paper'))return;
       if(target instanceof Element && target.closest(`[data-highlight-toolbar="${CSS.escape(hoveredNoteHlId)}"]`))return;
       if(previewHold.current===hoveredNoteHlId && event.movementX===0 && event.movementY===0)return;
-      previewHold.current=null;
-      setHoveredNoteHlId(null);
+      const distance=popup?Math.hypot(Math.max(popup.left-event.clientX,event.clientX-popup.right,0),Math.max(popup.top-event.clientY,event.clientY-popup.bottom,0)):Infinity;
+      if(distance<lastDistance.current)cancelLeave();queueLeave();
+      lastDistance.current=distance;
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     return () => window.removeEventListener('mousemove', onMove);
@@ -246,8 +257,8 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             onDoubleClick={(e) => {
               e.stopPropagation();
               e.preventDefault();
-              if(previewMode==='auto')setHoveredNoteHlId(null);
-              openToolbar(hl.id);
+              if(hl.note!==undefined || hl.noteInitialized){closeToolbar();openNotePreview(hl.id);}
+              else {setHoveredNoteHlId(null);openToolbar(hl.id);}
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
@@ -265,7 +276,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
             }
           >
             {/* Visual indicator icon if there's an attached note */}
-            {idx === 0 && hl.note && (
+            {idx === 0 && (hl.note!==undefined || hl.noteInitialized) && (
               <HighlightNoteOverlay
                 anchorId={`${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-${anchors.above}`}
                 bottomAnchorId={`${isElevated ? 'elevated-' : ''}hl-${hl.id}-rect-${anchors.below}`}
@@ -278,69 +289,23 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 showPopup={hoveredNoteHlId === hl.id}
                 onEnter={() => openNotePreview(hl.id)}
                 onLeave={() => {
-                  if (previewMode === 'auto' && !isPinching() && !noteInteraction.current && previewHold.current!==hl.id && Date.now()>=resetUntil.current) setHoveredNoteHlId(prev => prev === hl.id ? null : prev);
+                  if (!isPinching() && !noteInteraction.current)queueLeave();
                 }}
                 toolbarOpen={activeHighlightId===hl.id} popupFirst={popupFirstId===hl.id}
                 onPosition={layout=>popupPositions.current.set(hl.id,layout)}
-                onEdit={() => {
-                  focusHighlight(hl.id);
-                  openToolbar(hl.id);
-                }}
               >
-                {/* Quick note hover tooltip preview */}
-                {(
-                  <div 
-                    className="highlight-note-preview w-full max-w-[300px] pointer-events-auto text-[12px] font-['Inter',sans-serif] cursor-default"
-                    data-highlight-note-preview={hl.id} data-preview-mode={previewMode}
-                    style={{ fontSize:'calc(12px * var(--highlight-ui-scale, 1))', maxHeight: 'var(--highlight-popup-height)', display: 'flex', flexDirection: 'column', pointerEvents: previewMode === 'transparent' ? 'none' : 'auto' }}
-                    onMouseDown={e => e.stopPropagation()}
-                    onClick={e => e.stopPropagation()}
-                  >
-                    <div className={`rounded-xl p-2.5 border flex flex-col min-h-0 ${previewMode === 'transparent' ? 'text-neutral-950 border-neutral-700/30 shadow-md' : 'bg-neutral-900 text-white border-neutral-700/60 shadow-2xl'}`}
-                      style={{padding:'calc(10px * var(--highlight-ui-scale, 1))',borderWidth:'calc(1px * var(--highlight-ui-scale, 1))',borderRadius:'calc(12px * var(--highlight-ui-scale, 1))',...(previewMode === 'transparent' ? { backgroundColor: 'rgba(255,255,255,0.16)' } : {})}}>
-
-                    <div data-highlight-note-header className="cursor-move flex items-center gap-1.5 shrink-0 font-bold text-[#f5c41a] text-[11px] mb-1 pb-1 border-b border-neutral-800 pointer-events-auto"
-                      style={{fontSize:'calc(11px * var(--highlight-ui-scale, 1))',gap:'calc(6px * var(--highlight-ui-scale, 1))',marginBottom:'calc(4px * var(--highlight-ui-scale, 1))',paddingBottom:'calc(4px * var(--highlight-ui-scale, 1))',borderBottomWidth:'calc(1px * var(--highlight-ui-scale, 1))'}}>
-                      <MessageSquare size={11} className="fill-[#f5c41a]" style={{width:"1em",height:"1em"}} />
-                      <span className={previewMode === 'transparent' ? 'text-neutral-950' : ''}>Ghi chú</span>
-                      <button type="button" aria-label="Đặt lại vị trí popup" title="Đặt lại vị trí popup" className="ml-auto p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();
-                        if(resetTimer.current)clearTimeout(resetTimer.current);
-                        if(previewMode==='auto'){
-                          resetUntil.current=Date.now()+2000;setHoveredNoteHlId(hl.id);
-                          resetTimer.current=setTimeout(()=>{resetUntil.current=0;setHoveredNoteHlId(prev=>prev===hl.id?null:prev);},2000);
-                        }
-                        window.dispatchEvent(new CustomEvent('highlight-popup-reset',{detail:{highlightId:hl.id}}));}}><RotateCcw size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
-                      <button type="button" aria-label="Xoá Highlight" title="Xoá Highlight" className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();onDeleteHighlight(hl.id);}}><Trash2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/></button>
-                      <button type="button" aria-label={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} title={activeHighlightId===hl.id?"Thu toolbar Highlight":"Mở toolbar Highlight"} className="p-0.5 rounded hover:bg-neutral-500/20" style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} onClick={event=>{event.stopPropagation();previewHold.current=hl.id;activeHighlightId===hl.id?closeToolbar():openToolbar(hl.id);}}>{activeHighlightId===hl.id?<Minimize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>:<Maximize2 size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}}/>}</button>
-                      <button type="button" className="p-0.5 rounded hover:bg-neutral-500/20 pointer-events-auto"
-                        style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}} data-highlight-note-mode="true"
-                        title={previewMode === 'auto' ? 'Ghim hiển thị — giữ ghi chú khi rê chuột ra ngoài' : previewMode === 'pinned' ? 'Ghim trong suốt — nhìn nội dung PDF phía dưới' : 'Tự thu gọn — thu gọn khi rê chuột ra ngoài'}
-                        aria-label={previewMode === 'auto' ? 'Ghim hiển thị' : previewMode === 'pinned' ? 'Ghim trong suốt' : 'Tự thu gọn'}
-                        onClick={e => {
-                          e.stopPropagation();
-                          resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);
-                          setPreviewMode(mode => mode === 'auto' ? 'pinned' : mode === 'pinned' ? 'transparent' : 'auto');
-                        }}>
-                        {previewMode === 'auto' ? <Pin size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}} /> : previewMode === 'pinned' ? <PinOff size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}} /> : <Eye size={12} style={{width:"calc(12px * var(--highlight-ui-scale, 1))",height:"calc(12px * var(--highlight-ui-scale, 1))"}} />}
-                      </button>
-                      <button type="button" title="Đóng ghi chú" aria-label="Đóng ghi chú" className="p-0.5 rounded hover:bg-neutral-500/20"
-                        style={{padding:'calc(2px * var(--highlight-ui-scale, 1))'}}
-                        onClick={e => { e.stopPropagation(); closeNotePreview(); }}><X size={12} style={{width:'calc(12px * var(--highlight-ui-scale, 1))',height:'calc(12px * var(--highlight-ui-scale, 1))'}} /></button>
-                    </div>
-                    <div data-highlight-note-body aria-label="Nội dung ghi chú Highlight" tabIndex={0} className="highlight-note-scroll min-h-0 flex-auto">
-                    <HighlightNoteText text={hl.note} style={{fontSize:'inherit'}} className={previewMode === 'transparent' ? 'text-neutral-950' : 'text-neutral-200'} />
-                    <div className="text-[10.5px] text-neutral-400 mt-1.5 text-right italic" style={{fontSize:'calc(10.5px * var(--highlight-ui-scale, 1))',marginTop:'calc(6px * var(--highlight-ui-scale, 1))'}}>
-                      Nhấp đúp chuột vào highlight để sửa
-                    </div>
-                    </div>
-                    <div className="flex justify-between items-center mt-1 shrink-0" style={{marginTop:'calc(4px * var(--highlight-ui-scale, 1))'}}>
-                      <span data-highlight-scroll-hint style={{fontSize:'calc(10px * var(--highlight-ui-scale, 1))'}} className="text-neutral-400">Cuộn để xem thêm ↓</span>
-                      <PanelSizeControls open={hl.notePopupControlsOpen ?? true} onOpenChange={notePopupControlsOpen=>onUpdateHighlight?.(hl.id,{notePopupControlsOpen},true)} value={noteSizeMultiplier(hl.notePopupScale)} label="popup ghi chú"
-                        onChange={notePopupScale=>onUpdateHighlight?.(hl.id,{notePopupScale},true)}/>
-                    </div>
-                    </div>
-                  </div>
-                )}
+                <HighlightNoteCard highlight={hl} open={hoveredNoteHlId===hl.id} mode={previewMode}
+                  onInteraction={active=>{noteEditing.current=active;}}
+                  onSave={note=>onUpdateHighlightNote?.(hl.id,note)}
+                  onColor={color=>onUpdateHighlightColor?.(hl.id,color)}
+                  onUpdate={updates=>onUpdateHighlight?.(hl.id,updates,true)}
+                  onDelete={()=>onDeleteHighlight(hl.id)} onClose={closeNotePreview}
+                  onMode={()=>{cancelLeave();resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);setPreviewMode(mode=>mode==='auto'?'pinned':mode==='pinned'?'transparent':'auto');}}
+                  onReset={()=>{
+                    if(resetTimer.current)clearTimeout(resetTimer.current);
+                    if(previewMode==='auto'){resetUntil.current=Date.now()+2000;setHoveredNoteHlId(hl.id);resetTimer.current=setTimeout(()=>{resetUntil.current=0;if(!noteEditing.current)setHoveredNoteHlId(null);},2000);}
+                    window.dispatchEvent(new CustomEvent('highlight-popup-reset',{detail:{highlightId:hl.id}}));
+                  }}/>
               </HighlightNoteOverlay>
             )}
           </div>
@@ -409,7 +374,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
               </div>
             </div>
 
-            <div data-highlight-toolbar-body className="min-h-0 overflow-y-auto">
+            <AnnotationScrollArea data-highlight-toolbar-body>
             {editingNote?.id === hl.id ? (
               <div className="mt-2 space-y-2">
                 <textarea
@@ -431,7 +396,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                       if (onUpdateHighlightNote) {
                         onUpdateHighlightNote(hl.id, editingNote.text);
                       }
-                      setEditingNote(null);
+                      setEditingNote(null);closeToolbar();openNotePreview(hl.id);
                     }}
                     className="px-2.5 py-1 text-[11px] rounded bg-neutral-900 text-white hover:bg-black font-medium cursor-pointer"
                   >
@@ -456,7 +421,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
                 )}
               </div>
             )}
-            </div>
+            </AnnotationScrollArea>
             {hl.note && editingNote?.id!==hl.id && <button
               onClick={() => setEditingNote({ id: hl.id, text: hl.note || '' })}
               className="mt-1.5 shrink-0 text-[10.5px] text-amber-700 hover:text-amber-900 font-medium flex items-center gap-1 cursor-pointer">
@@ -521,3 +486,7 @@ export const HighlightOverlay: React.FC<HighlightOverlayProps> = ({
     </>
   );
 };
+
+// Each Highlight owns its preview/pin/editor lifecycle. Focusing another note
+// may dismiss an automatic preview, but can never dismiss a pinned neighbour.
+export const HighlightOverlay:React.FC<HighlightOverlayProps>=props=><>{props.highlights.filter(hl=>hl.pageNumber===props.pageNumber).map(hl=><HighlightOverlayItem key={hl.id} {...props} highlights={[hl]}/>)}</>;

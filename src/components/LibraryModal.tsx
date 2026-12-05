@@ -580,7 +580,7 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
   return (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 md:p-6 bg-transparent font-sans">
       {/* Click outside to close */}
-      <div className="absolute inset-0 bg-transparent" onClick={onClose} />
+      <div data-library-backdrop="true" className="absolute inset-0 bg-white/25 backdrop-blur-[3px]" onClick={onClose} />
       {/* Modal Container */}
       <div
         data-library-modal="true" className="relative isolate z-10 w-full max-w-5xl h-[84vh] max-h-[760px] bg-white rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.12)] flex flex-col overflow-hidden border border-zinc-200/90 my-auto"
