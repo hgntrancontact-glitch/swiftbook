@@ -62,13 +62,33 @@ test('noted Highlights open editable popup only; pins are independent, palette s
  }finally{await h.dispose();}
 });
 
-test('icons use each line top-right corner; one-line notes cannot switch down, and native page UI never refits while scrolling',async()=>{
+test('lower icons overlap the bottom-right corner; one-line notes cannot switch down, and native page UI never refits while scrolling',async()=>{
  const h=await harness();try{
   await h.dbl('a');const card=h.popup('a').querySelector<HTMLElement>('[data-highlight-note-preview]')!;
   const before=h.icon('a').getBoundingClientRect();await h.event(h.icon('a'),'click');await act(async()=>new Promise(r=>setTimeout(r,280)));await h.flush();assert.equal(h.icon('a').dataset.popupDirection,'above');assert.equal(JSON.stringify(h.icon('a').getBoundingClientRect()),JSON.stringify(before));
   await h.dbl('b');await h.event(h.icon('b'),'click');await act(async()=>new Promise(r=>setTimeout(r,280)));await h.flush();assert.equal(h.icon('b').dataset.popupDirection,'below');
-  const last=h.doc.getElementById('hl-b-rect-1')!.getBoundingClientRect(),badge=h.icon('b').getBoundingClientRect();assert.ok(badge.bottom<=last.top+5);
+  const last=h.doc.getElementById('hl-b-rect-1')!.getBoundingClientRect(),badge=h.icon('b').getBoundingClientRect();assert.ok(badge.top>=last.bottom-6 && badge.top<last.bottom);
   const unit=card.style.getPropertyValue('--highlight-ui-scale');assert.equal(h.popup('b').querySelector<HTMLElement>('[data-highlight-note-preview]')!.style.getPropertyValue('--highlight-ui-scale'),unit);
   const old=h.popup('b').getBoundingClientRect(),local=h.popup('b').style.top;await h.scroll(-200);const moved=h.popup('b').getBoundingClientRect();assert.equal(h.popup('b').style.top,local);assert.equal(moved.width,old.width);assert.equal(moved.height,old.height);assert.equal(moved.top-old.top,-300);
+ }finally{await h.dispose();}
+});
+
+
+test('popup edit exits on actions/outside and deletion requires an explicit note or Highlight choice',async()=>{
+ const h=await harness();try{
+  await h.dbl('b');await h.click('b','Ghim hiển thị');
+  await h.click('b','Chỉnh sửa ghi chú');assert.ok(h.popup('b').querySelector('textarea'));
+  await h.click('b','Đổi màu Highlight');assert.equal(h.popup('b').querySelector('textarea'),null);
+  await h.click('b','Đóng chọn màu');await h.click('b','Chỉnh sửa ghi chú');
+  await h.click('b','Ẩn chỉnh kích thước popup ghi chú');assert.equal(h.popup('b').querySelector('textarea'),null,'footer controls also leave editing');
+  await h.click('b','Chỉnh sửa ghi chú');
+  await h.event(h.doc.body,'pointerdown');assert.equal(h.popup('b').querySelector('textarea'),null);assert.equal(h.popup('b').style.visibility,'visible');
+  const before=h.popup('b').getBoundingClientRect();
+  await h.dbl('a');await h.click('a','Xoá Highlight');assert.equal(h.model.notes.length,3);assert.ok(h.popup('a').querySelector('[data-highlight-delete-confirm]'));
+  await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Xoá Highlight')!,'click');assert.equal(h.model.notes.length,2);
+  assert.equal(JSON.stringify(h.popup('b').getBoundingClientRect()),JSON.stringify(before),'removing a neighbour cannot resize/repack another popup');
+  await h.click('b','Xoá Highlight');await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Xoá ghi chú')!,'click');
+  assert.equal(h.model.notes.find(n=>n.id==='b')!.note,undefined);assert.equal(h.icon('b'),null);
+  await h.dbl('b');assert.ok(h.doc.querySelector('.highlight-popup-toolbar'),'note removal restores first-time setup');
  }finally{await h.dispose();}
 });

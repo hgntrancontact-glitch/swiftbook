@@ -1,3 +1,4 @@
+import {CanvasSelectIntent,supportsSelectIntent} from '../utils/canvasSelectIntent';
 import {beginAnnotationInteraction,clearAnnotationInteraction,refreshAnnotationInteraction} from '../utils/annotationInteraction';
 import React,{useEffect,useLayoutEffect,useRef,useCallback} from 'react';
 import {createPortal} from 'react-dom';
@@ -25,6 +26,27 @@ const ui=(target:Element|null)=>target?.closest('[data-highlight-note-overlay],[
 export function AnnotationSelectionController(props:Props) {
   const ctx=useQuickShapes()!;
   const latest=useRef({...props,ctx});latest.current={...props,ctx};
+  useEffect(()=>{
+    const intent=new CanvasSelectIntent();let pending:ReturnType<typeof setTimeout>|undefined;
+    const down=(e:PointerEvent)=>{
+      const p=latest.current,target=e.target instanceof Element?e.target:null;
+      const workspace=target?.closest<HTMLElement>('[data-workspace-doc]');
+      if(p.disabled || !supportsSelectIntent(p.activeTool) || e.button!==0 || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey ||
+        !target?.closest('[data-page-container]') || workspace?.dataset.workspaceDoc!==p.activeId || editable(target) || ui(target) ||
+        target.closest('button,a,[data-annotation-handle],.sticky-note-paper,.free-text-item-container') || surface(target)) {intent.reset();return;}
+      intent.start(e.clientX,e.clientY,Date.now(),e.pointerId);
+    };
+    const move=(e:PointerEvent)=>intent.move(e.clientX,e.clientY,e.pointerId);
+    const up=(e:PointerEvent)=>{
+      if(!intent.finish(e.clientX,e.clientY,Date.now(),e.pointerId))return;
+      const {activeTool,activeId}=latest.current;
+      // Let the drawing layer release capture and commit its last gesture first.
+      pending=setTimeout(()=>{const p=latest.current;if(!p.disabled && p.activeTool===activeTool && p.activeId===activeId)p.onActiveToolChange?.('select');},0);
+    };
+    const cancel=()=>intent.reset();
+    window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);
+    return()=>{clearTimeout(pending);window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);};
+  },[]);
   const drag=useRef<Drag|null>(null),frame=useRef(0),blockedClick=useRef(false);
   const groupFrame=useRef<HTMLDivElement>(null);
   const elevation=useRef<{ids:string[];marked:Set<Element>;order:Map<Element,{parent:Node;next:ChildNode|null}>}>({ids:[],marked:new Set(),order:new Map()});

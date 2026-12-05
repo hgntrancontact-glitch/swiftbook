@@ -88,11 +88,13 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
   },[activeHighlightId,pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
   const noteInteraction=useRef(false),noteEditing=useRef(false);
   const leaveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  const lastDistance=useRef(Infinity);
+  const lastDistance=useRef(Infinity),leaveDelay=useRef(0);
   const cancelLeave=()=>{if(leaveTimer.current)clearTimeout(leaveTimer.current);leaveTimer.current=null;};
-  const queueLeave=()=>{
-    if(leaveTimer.current || noteEditing.current || previewMode!=='auto' || Date.now()<resetUntil.current)return;
-    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;if(!noteEditing.current)setHoveredNoteHlId(null);},650);
+  const queueLeave=(delay=280)=>{
+    if(previewMode!=='auto' || Date.now()<resetUntil.current || (hoveredNoteHlId && document.querySelector(`[data-highlight-note-overlay="${CSS.escape(hoveredNoteHlId)}"][data-highlight-note-interacting]`)))return;
+    if(leaveTimer.current && delay>=leaveDelay.current)return;
+    cancelLeave();leaveDelay.current=delay;
+    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;setHoveredNoteHlId(null);},delay);
   };
   useEffect(()=>()=>cancelLeave(),[]);
   useEffect(()=>{
@@ -165,20 +167,23 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
   useEffect(() => {
     if (!hoveredNoteHlId || previewMode !== 'auto') return;
     const onMove = (event: MouseEvent) => {
-      if (isPinching() || noteInteraction.current || noteEditing.current || Date.now()<resetUntil.current) return;
+      if (isPinching() || noteInteraction.current || Date.now()<resetUntil.current) return;
       const target = event.target as Node;
       const overlay = [...document.querySelectorAll<HTMLElement>('[data-highlight-note-overlay]')]
         .find(el => el.dataset.highlightNoteOverlay === hoveredNoteHlId && el.dataset.highlightNoteOwner === previewOwner);
       const popupElement=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(hoveredNoteHlId)}"]`);
       const popup=popupElement?.getBoundingClientRect();
-      if(popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12){cancelLeave();return;}
-      if (overlay?.contains(target) || popupElement?.contains(target)){cancelLeave();lastDistance.current=Infinity;return;}
+      if(popup && event.clientX>=popup.left-6 && event.clientX<=popup.right+6 && event.clientY>=popup.top-6 && event.clientY<=popup.bottom+6){cancelLeave();lastDistance.current=0;return;}
+      if(target instanceof Element && target.closest('[data-highlight-note-icon]')){cancelLeave();lastDistance.current=Infinity;return;}
+      if(popupElement?.contains(target)){cancelLeave();lastDistance.current=0;return;}
       if(overlay?.hasAttribute('data-highlight-note-interacting'))return;
       if(target instanceof Element && target.closest('.sticky-note-paper'))return;
       if(target instanceof Element && target.closest(`[data-highlight-toolbar="${CSS.escape(hoveredNoteHlId)}"]`))return;
       if(previewHold.current===hoveredNoteHlId && event.movementX===0 && event.movementY===0)return;
       const distance=popup?Math.hypot(Math.max(popup.left-event.clientX,event.clientX-popup.right,0),Math.max(popup.top-event.clientY,event.clientY-popup.bottom,0)):Infinity;
-      if(distance<lastDistance.current)cancelLeave();queueLeave();
+      const icon=overlay?.querySelector('[data-highlight-note-icon]')?.getBoundingClientRect();
+      const far=!!popup && !!icon && Math.hypot(Math.max(popup.left-icon.right,icon.left-popup.right,0),Math.max(popup.top-icon.bottom,icon.top-popup.bottom,0))>70;
+      if(far && distance<lastDistance.current){cancelLeave();queueLeave(900);}else queueLeave();
       lastDistance.current=distance;
     };
     window.addEventListener('mousemove', onMove, { passive: true });
@@ -299,6 +304,7 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
                   onSave={note=>onUpdateHighlightNote?.(hl.id,note)}
                   onColor={color=>onUpdateHighlightColor?.(hl.id,color)}
                   onUpdate={updates=>onUpdateHighlight?.(hl.id,updates,true)}
+                  onDeleteNote={()=>{closeNotePreview();onUpdateHighlight?.(hl.id,{note:undefined,noteInitialized:false,notePopupLayout:undefined});}}
                   onDelete={()=>onDeleteHighlight(hl.id)} onClose={closeNotePreview}
                   onMode={()=>{cancelLeave();resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);setPreviewMode(mode=>mode==='auto'?'pinned':mode==='pinned'?'transparent':'auto');}}
                   onReset={()=>{

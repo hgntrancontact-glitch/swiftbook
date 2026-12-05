@@ -1,4 +1,4 @@
-import {highlightRows,placeHighlightToolbar} from '../utils/highlightPopupPlacement';
+import {highlightRows,placeHighlightToolbar,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -25,6 +25,7 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
   ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, aboveSelection = false, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
+    const highlightPlacement=useRef<{id:string;dx:number;dy:number;width:number}|null>(null);
     const [portalTarget,setPortalTarget]=useState<HTMLElement|null>(null);
     const isHighlight=!!(props as Record<string,unknown>)['data-highlight-toolbar'];
     useLayoutEffect(()=>{
@@ -65,7 +66,8 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           toolbar.dataset.annotationToolbarScale=String(scale);
           toolbar.style.transform='';toolbar.style.zoom=String(scale);
           toolbar.style.display='flex';toolbar.style.flexDirection='column';toolbar.style.flexWrap='nowrap';
-          toolbar.style.width='300px';toolbar.style.maxWidth=`${limits.width/scale}px`;
+          const prior=highlightPlacement.current?.id===highlightId?highlightPlacement.current:null;
+          toolbar.style.width=`${prior?.width || 300}px`;toolbar.style.maxWidth=`${limits.width/scale}px`;
           toolbar.style.height='';toolbar.style.maxHeight='none';toolbar.style.overflow='hidden';
           const content=toolbar.querySelector<HTMLElement>('[data-highlight-toolbar-body]');
           if(content){content.style.maxHeight='none';content.style.flex='0 1 auto';}
@@ -82,7 +84,9 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
             const r=panel.getBoundingClientRect();if(r.right>limits.left && r.left<limits.left+limits.width && r.bottom>limits.top && r.top<limits.top+limits.height)obstacles.push(r);
           }
           const desired={width:size.width,height:Math.min(size.height,420*scale,available>=84*scale?available:limits.height)};
-          const placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap);
+          const preferred=prior?{left:last.left+prior.dx*scale,top:last.top+last.height+prior.dy*scale}:undefined;
+          const placed=preferred?placeReadableHighlightPopup(last,[{left:0,top:0,...desired}],limits,[...rects,...obstacles],'below',scale,preferred):placeHighlightToolbar(rects,desired,limits,obstacles,gap);
+          highlightPlacement.current={id:highlightId,dx:(placed.left-last.left)/scale,dy:(placed.top-last.top-last.height)/scale,width:placed.width/scale};
           toolbar.style.width=`${placed.width/scale}px`;
           toolbar.style.maxHeight=`${placed.height/scale}px`;
           const x=placed.left,y=placed.top;

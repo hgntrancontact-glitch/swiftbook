@@ -306,3 +306,18 @@ test('the empty area of a copied group moves its copies and keeps selection/hist
   assert.ok(h.model.doc.boxes.find(b=>ids.includes(b.id))!.x>before.boxes.find(b=>ids.includes(b.id))!.x);
  } finally {await h.dispose();}
 });
+
+
+test('three empty taps enter Select through the shared canvas controller; drags and Note editors do not',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+ const h=await harness('quick_line');try{
+  const empty=h.doc.querySelector('[data-empty-canvas]')!;
+  await h.pointer(empty,'pointerdown',700,400);await h.pointer(h.dom.window,'pointermove',720,400);await h.pointer(h.dom.window,'pointerup',720,400);
+  assert.equal(h.model.tool,'quick_line');
+  const note=h.element('n').querySelector('textarea');
+  if(note)for(let i=0;i<3;i++){await h.pointer(note,'pointerdown');await h.pointer(note,'pointerup');}
+  assert.equal(h.model.tool,'quick_line');
+  for(let i=0;i<3;i++){await h.pointer(empty,'pointerdown',700,400);await h.pointer(h.dom.window,'pointerup',700,400);}
+  await act(async()=>t.mock.timers.tick(5));assert.equal(h.model.tool,'select');assert.equal(h.model.doc.boxes.length,1);
+ }finally{await h.dispose();}
+});

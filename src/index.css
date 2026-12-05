@@ -498,3 +498,7 @@ body[data-annotation-mixed] [data-drawing-tools-panel] {visibility:hidden !impor
 .highlight-note-action:hover {background:rgb(128 128 128 / .2);}
 .highlight-popup-color {display:block;width:calc(13px * var(--highlight-ui-scale,1));height:calc(13px * var(--highlight-ui-scale,1));border-radius:50%;border:1px solid rgb(128 128 128 / .4);outline-offset:2px;flex-shrink:0;cursor:pointer;}
 .highlight-note-editor {display:block;width:100%;min-height:80px;resize:none;overflow:hidden;background:transparent;border:1px solid #777;border-radius:4px;padding:4px;color:inherit;font:inherit;line-height:1.5;user-select:text;}
+
+.highlight-color-chevron{opacity:0;transition:opacity .12s}
+.highlight-note-action:hover .highlight-color-chevron,.highlight-note-action:focus-visible .highlight-color-chevron{opacity:1}
+.highlight-popup-color-trigger{display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
