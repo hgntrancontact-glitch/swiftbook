@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fitInkSlope, beginLineGesture, lineSelectionRects, rasterSelectionLines } from '../src/utils/selectionLines';
-import { highlightCorners,highlightClip,highlightDisplayRects } from '../src/utils/highlightGeometry';
+import { highlightCorners,highlightClip,highlightDisplayRects,highlightTextRows } from '../src/utils/highlightGeometry';
+
+test('group frames follow visual rows rather than the number of PDF text fragments',()=>{
+ const fragments=[{x:45,y:10.05,width:20,height:2},{x:10,y:10,width:30,height:2},{x:10,y:14,width:50,height:2}];
+ const original=structuredClone(fragments),rows=highlightTextRows(fragments);
+ assert.equal(rows.length,2);assert.equal(rows[0].x,10);assert.equal(rows[0].width,55);assert.equal(rows[1].y,14);
+ assert.equal(highlightTextRows(fragments.slice(0,2)).length,1);assert.deepEqual(fragments,original);
+});
 
 for(const slope of [-.012,0,.009]) test(`scan ink baseline slope ${slope}`,()=> {
   const ink:{x:number;y:number}[]=[];

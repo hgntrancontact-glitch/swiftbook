@@ -53,5 +53,7 @@ export function placeAnnotationToolbar(anchor: Bounds, size: { width: number; he
 }
 
 export function noteUiZoom(zoom:number,portrait:boolean):number {
-  return (portrait ? .9 : 1) * Math.max(.7,Math.min(1.65,Math.pow(Math.max(.2,zoom),.4)));
+  // Keep note text above 8px on portrait pages; compact/scroll the frame before
+  // making its text and controls smaller at low document zoom.
+  return (portrait ? .9 : 1) * Math.max(.8,Math.min(1.65,Math.pow(Math.max(.2,zoom),.4)));
 }

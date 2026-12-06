@@ -1,5 +1,18 @@
 import type { NormalizedRect } from '../types';
 
+/** One frame per visual text row, even when PDF spans split a row into fragments. */
+export function highlightTextRows(rects:NormalizedRect[]):NormalizedRect[] {
+  const rows:NormalizedRect[]=[];
+  for(const rect of [...rects].sort((a,b)=>a.y+a.height/2-b.y-b.height/2)){
+    const row=rows.at(-1);
+    if(row && Math.abs(row.y+row.height/2-rect.y-rect.height/2)<=Math.min(row.height,rect.height)*.4){
+      const right=Math.max(row.x+row.width,rect.x+rect.width),bottom=Math.max(row.y+row.height,rect.y+rect.height);
+      row.x=Math.min(row.x,rect.x);row.y=Math.min(row.y,rect.y);row.width=right-row.x;row.height=bottom-row.y;
+    }else rows.push({...rect,rise:undefined});
+  }
+  return rows;
+}
+
 /** Display geometry is shared by selections, saved annotations and exports.
  * Keep stored OCR coordinates intact; old sloping highlights also become level.
  */

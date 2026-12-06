@@ -329,7 +329,10 @@ test('two taps work on existing drawing dots and every tool, including both eras
  for(const tool of ['pen','highlighter','smart_pen','smart_highlighter','box','quick_arrow','quick_line','quick_rectangle','quick_arrow_temporary','quick_line_temporary','quick_rectangle_temporary','eraser','quick_eraser','text','sticky'] as const){
   const h=await harness(tool);try{
    const target=tool==='pen'?h.element('d'):h.doc.querySelector('[data-empty-canvas]')!;
-   for(let n=0;n<2;n++){await h.pointer(target,'pointerdown',700,400);await h.pointer(h.dom.window,'pointerup',700,400);await act(async()=>t.mock.timers.tick(1));}
+   for(let n=0;n<2;n++){
+    await h.pointer(target,'pointerdown',700,400);await h.pointer(h.dom.window,'pointermove',704,403);
+    await act(async()=>t.mock.timers.tick(320));await h.pointer(h.dom.window,'pointerup',704,403);await act(async()=>t.mock.timers.tick(1));
+   }
    assert.equal(h.model.tool,'select',tool);assert.equal(h.model.doc.drawings.length,2);
   }finally{await h.dispose();}
  }

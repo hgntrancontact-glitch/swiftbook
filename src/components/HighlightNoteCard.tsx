@@ -50,7 +50,7 @@ export function HighlightNoteCard({highlight:hl,open,mode,onMode,onReset,onClose
             {button('Đặt lại vị trí popup',onReset,<RotateCcw style={iconStyle}/>,'ml-auto')}
             {button('Xoá Highlight',()=>{setPalette(false);setDeleteStage('choose');},<Trash2 style={iconStyle}/>)}
             {button('Chỉnh sửa ghi chú',beginEdit,<Edit3 style={iconStyle}/>)}
-            {button('Đổi màu Highlight',()=>{setPalette(true);onInteraction(true);},<span className="highlight-popup-color-trigger"><span className="highlight-popup-color" style={{backgroundColor:HIGHLIGHT_COLORS[hl.color].hex}}><ChevronLeft className="highlight-color-chevron" aria-hidden="true"/></span></span>,'highlight-note-color-action')}
+            {button('Đổi màu Highlight',()=>{setPalette(true);onInteraction(true);},<span className="highlight-popup-color-trigger"><span className="highlight-popup-color" style={{backgroundColor:HIGHLIGHT_COLORS[hl.color].hex}}/><ChevronLeft className="highlight-color-chevron" aria-hidden="true"/></span>,'highlight-note-color-action')}
             {button(mode==='auto'?'Ghim hiển thị':mode==='pinned'?'Ghim trong suốt':'Tự thu gọn',onMode,mode==='auto'?<Pin style={iconStyle}/>:mode==='pinned'?<PinOff style={iconStyle}/>:<Eye style={iconStyle}/>)}
             {button('Đóng ghi chú',onClose,<X style={iconStyle}/>)}
           </>}

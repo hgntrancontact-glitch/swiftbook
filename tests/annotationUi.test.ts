@@ -88,6 +88,7 @@ test('note controls stay bounded across zooms and use a smaller portrait baselin
   assert.equal(noteUiZoom(1,false),1);assert.equal(noteUiZoom(1,true),.9);
   for(const zoom of [.1,.25,.5,1,1.5,2,4,8]) {
     assert.ok(noteUiZoom(zoom,false)>=.7 && noteUiZoom(zoom,false)<=1.65);
+    assert.ok(12*HIGHLIGHT_NOTE_SIZE*noteUiZoom(zoom,true)>=8.1);
     assert.ok(boxToolbarZoom(zoom,false)>=.94 && boxToolbarZoom(zoom,false)<=1.06);
   }
 });

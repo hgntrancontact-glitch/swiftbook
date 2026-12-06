@@ -1265,6 +1265,8 @@ const PDFPageViewComponent: React.FC<PDFPageViewProps> = ({
           text: selInfo.text,
           color: colorToUse,
           rects: selInfo.rects,
+          selectionKind: 'text',
+          selectionGeometry: 'line',
           createdAt: Date.now(),
         };
 

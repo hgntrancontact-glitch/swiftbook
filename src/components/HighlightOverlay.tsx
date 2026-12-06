@@ -3,7 +3,7 @@ import {AnnotationScrollArea} from './AnnotationScrollArea';
 import {PanelSizeControls} from './PanelSizeControls';
 import {noteSizeMultiplier} from '../utils/stickyNoteGeometry';
 import { HighlightNoteText } from './HighlightNoteText';
-import { highlightClip, highlightCorners, highlightDisplayRects } from '../utils/highlightGeometry';
+import { highlightClip, highlightCorners, highlightDisplayRects, highlightTextRows } from '../utils/highlightGeometry';
 import { HIGHLIGHT_TOOLBAR_SIZE } from '../utils/annotationUi';
 import { AnnotationToolbar } from './AnnotationToolbar';
 import { HighlightNoteOverlay } from './HighlightNoteOverlay';
@@ -83,6 +83,18 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
     return { ...hl, selectionKind: isText ? 'text' as const : hl.selectionKind, rects: hl.selectionGeometry === 'line' ? hl.rects : highlightDisplayRects(hl.rects, isText) };
   }), [highlights, pageNumber]);
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const [framedHighlightId,setFramedHighlightId]=useState<string|null>(null);
+  const lastRightClick=useRef<{id:string;time:number;x:number;y:number}|null>(null);
+  useEffect(()=>{
+    if(!framedHighlightId)return;
+    const outside=(event:Event)=>{
+      const target=event.target instanceof Element?event.target:null,id=CSS.escape(framedHighlightId);
+      if(!target?.closest(`[data-annotation-id="${id}"],[data-highlight-note-overlay="${id}"],[data-highlight-toolbar="${id}"]`))setFramedHighlightId(null);
+    };
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')setFramedHighlightId(null);};
+    document.addEventListener('pointerdown',outside,true);window.addEventListener('keydown',escape);
+    return()=>{document.removeEventListener('pointerdown',outside,true);window.removeEventListener('keydown',escape);};
+  },[framedHighlightId]);
   useEffect(()=>{
     if(activeHighlightId && !pageHighlights.some(hl=>hl.id===activeHighlightId))setActiveHighlightId(null);
   },[activeHighlightId,pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
@@ -236,9 +248,17 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
   const renderHighlightInteractive = (hl: HighlightAnnotation, isElevated: boolean) => {
     const colorConfig = HIGHLIGHT_COLORS[hl.color] || HIGHLIGHT_COLORS.yellow;
     const anchors=noteLineAnchors(hl.rects);
+    const rows=hl.selectionKind==='text'?highlightTextRows(hl.rects):[];
+    const activate=()=>{
+      setFramedHighlightId(hl.id);
+      if(hl.note!==undefined || hl.noteInitialized){closeToolbar();openNotePreview(hl.id);}
+      else {setHoveredNoteHlId(null);openToolbar(hl.id);}
+    };
 
     return (
       <React.Fragment key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}`}>
+        {framedHighlightId===hl.id && rows.length>=2 && rows.map((row,i)=><div key={`row-frame-${i}`} data-highlight-row-outline={hl.id}
+          className="absolute pointer-events-none" style={{left:`${row.x}%`,top:`${row.y}%`,width:`${row.width}%`,height:`${row.height}%`,border:'2px solid #f5c41a',boxSizing:'border-box',zIndex:1}}/>)}
         {hl.rects.map((rect, idx) => (
           <div
             key={`${isElevated ? 'elevated-' : 'base-'}${hl.id}-interactive-${idx}`}
@@ -262,14 +282,14 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
             onDoubleClick={(e) => {
               e.stopPropagation();
               e.preventDefault();
-              if(hl.note!==undefined || hl.noteInitialized){closeToolbar();openNotePreview(hl.id);}
-              else {setHoveredNoteHlId(null);openToolbar(hl.id);}
+              activate();
             }}
             onContextMenu={(e) => {
               e.stopPropagation();
               e.preventDefault();
-              setHoveredNoteHlId(null);
-              // Highlight geometry is locked; editing opens on double-click only.
+              const now=Date.now(),previous=lastRightClick.current;
+              lastRightClick.current={id:hl.id,time:now,x:e.clientX,y:e.clientY};
+              if(previous?.id===hl.id && now-previous.time<600 && Math.hypot(e.clientX-previous.x,e.clientY-previous.y)<24){lastRightClick.current=null;activate();}
             }}
             onClick={(e) => {
               e.stopPropagation();
@@ -387,7 +407,7 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
                   value={editingNote.text}
                   onChange={(e) => setEditingNote({ id: hl.id, text: e.target.value })}
                   placeholder="Nhập nội dung ghi chú..."
-                  className="w-full text-xs p-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none h-18"
+                  className="highlight-note-editor highlight-toolbar-editor"
                   autoFocus
                 />
 

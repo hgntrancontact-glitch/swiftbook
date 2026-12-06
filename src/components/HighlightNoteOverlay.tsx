@@ -1,6 +1,6 @@
 import {compactAnnotationPanel,measureAnnotationPanel,projectAnnotationPanel,type AnchoredPanel} from '../utils/annotationPanelSize';
 import {overlaysOverlap,type OverlayRect} from '../utils/overlayPlacement';
-import {fitHighlightPair,highlightPopupDropPage,highlightPopupScale,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
+import {fitHighlightPair,highlightOwnerLane,highlightPopupDropPage,highlightPopupScale,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { initialNoteSide, pageNoteGeometry, type PagePoint } from '../utils/pageNoteGeometry';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -47,6 +47,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   const [popupHost]=useState(()=>{const e=document.createElement('div');e.className='absolute inset-0 pointer-events-none z-[91000]';return e;});
   useLayoutEffect(()=>()=>popupHost.remove(),[popupHost]);
   const stable=useRef<(AnchoredPanel & {key:string;page:number})|null>(null);
+  const readingSize=useRef<{key:string;width:number;pageWidth:number;pose:AnchoredPanel}|null>(null);
   const cooperative=useRef<{key:string;x:number;y:number;width:number;height:number;pageWidth:number;unit:number}|null>(null);
   const focused=useRef<{x:number;y:number}|null>(null);
   const interactionPending=useRef(false);
@@ -68,7 +69,6 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   const rootRef = useRef<HTMLDivElement>(null);
   const iconRef = useRef<HTMLButtonElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
-  const [hovered,setHovered]=useState(false);
   const sideRef=useRef({side,onSideChange});
   sideRef.current={side,onSideChange};
 
@@ -117,8 +117,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         badge.style.width=sized(iconSize);badge.style.height=sized(iconSize);
         badge.style.gap='0px';
       }
-      const glyph=icon.querySelector('svg');
-      if(glyph) glyph.style.width=glyph.style.height=sized(ICON_GLYPH_SIZE*factor);
+      for(const glyph of icon.querySelectorAll('svg'))glyph.style.width=glyph.style.height=sized(ICON_GLYPH_SIZE*factor);
       const popup=popupRef.current;if(!popup)return;
       if(slot.width<=0 || slot.height<=0)return;
       // Freezing a pinned default preview must not convert its icon anchor to
@@ -136,7 +135,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const baseUnit=uiZoom*HIGHLIGHT_NOTE_SIZE*popupScale;
       // Fit the UI unit, rather than wrapping the same large text into an ever
       // narrower column at small zooms. The card keeps its layout and its side.
-      let unit=highlightPopupScale(baseUnit,POPUP_WIDTH,bounds.width);
+      let unit=highlightPopupScale(baseUnit,180,bounds.width);
       const gap=POPUP_GAP*factor;
       let direction=anchorId===bottomAnchorId?'above':sideRef.current.side || placementRef.current?.direction || directionRef.current;
       if(!placementRef.current) {
@@ -146,7 +145,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       }
       if(directionRef.current!==direction)setIconSide(direction);
       directionRef.current=direction;
-      unit=interaction.current?.unit || highlightPopupScale(baseUnit,POPUP_WIDTH,bounds.width);
+      unit=interaction.current?.unit || highlightPopupScale(baseUnit,180,bounds.width);
       const end=direction==='above'?anchor:bottomAnchor!;
       popup.dataset.popupOwnerAnchor=anchorId;popup.dataset.popupManual=String(!!custom && !custom.automatic);
       const geometry=pageNoteGeometry({x:parseFloat(end.style.left)||0,y:parseFloat(end.style.top)||0,
@@ -198,7 +197,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(expanded && !interaction.current){const wide=Math.min((editing?420:320)*unit,bounds.width),measured=measure(wide);sizes.splice(0,sizes.length,{left:0,top:0,width:wide,minimumHeight:measured.minimumHeight,height:Math.min(measured.height,360*unit,bounds.height)});}
       // Keep a real two-line reading area before resorting to scrolling.
       if(reuseSize)sizes[0].minimumHeight=measure(sizes[0].width).minimumHeight;
-      const minimumHeight=sizes[0].minimumHeight!;
+      let minimumHeight=sizes[0].minimumHeight!;
       for(const size of sizes)size.height=Math.max(size.minimumHeight!,size.height);
       if(held && !expanded && !interaction.current){const width=held.width*unit,measured=measure(width);sizes.splice(0,sizes.length,{left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.max(measured.minimumHeight,held.height*unit)});}
       let height=sizes[0].height;
@@ -214,7 +213,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         .filter(el=>el!==popup && (!manual || !el.hasAttribute('data-highlight-height')) && el.dataset.popupTransient!=='true' && (!el.hasAttribute('data-highlight-note-popup-frame') || settleRef.current || Number(el.dataset.popupOpenOrder || 0)<Number(popup.dataset.popupOpenOrder)) && !(el===toolbar && popupFirst && !settleRef.current) &&
           (!el.hasAttribute('data-highlight-note-popup-frame') || el.closest<HTMLElement>('[data-highlight-note-open]')?.dataset.highlightNoteOpen==='true'))
         .map(el=>el.getBoundingClientRect())
-        .filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height)];
+        .filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height)]
+        .map(r=>({left:r.left-1,top:r.top-1,width:r.width+2,height:r.height+2}));
       if(reuseSize && previous && !manual && !expanded && (Math.abs(previous.pageWidth-popupPaper.width)>.5 || Math.abs(previous.unit-unit)>.001)){
         // The old width may no longer fit between two badges even though the
         // projected anchor is close. Try a compact readable width before moving.
@@ -228,19 +228,59 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
           for(const width of [220,320,380].map(w=>Math.min(w*unit,bounds.width)))if(!sizes.some(s=>Math.abs(s.width-width)<1)){const measured=measure(width);sizes.push({left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.max(measured.minimumHeight,Math.min(measured.height,reuseSize?previous!.height*unit:320*unit,bounds.height))});}
         }
       }
-      const topRange={min:bounds.top,max:bounds.top+bounds.height-minimumHeight};
+      let placementBounds=bounds;
+      const ownerPeers:DOMRect[]=[];
       if(!manual && !expanded){
-        const ownY=firstRect.top+firstRect.height/2;
         for(const peer of document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame]')){
-          if(peer===popup || peer.dataset.highlightNoteOpen!=='true' || peer.dataset.popupManual==='true' || peer.dataset.popupTransient==='true' || Number(peer.dataset.popupOpenOrder)>=Number(popup.dataset.popupOpenOrder))continue;
+          if(peer===popup || peer.dataset.highlightNoteOpen!=='true' || peer.dataset.popupManual==='true' || peer.dataset.popupTransient==='true')continue;
           const ink=document.getElementById(peer.dataset.popupOwnerAnchor || '');if(!ink || ink.closest('[data-page-container]')!==ownerPage)continue;
-          const r=ink.getBoundingClientRect(),y=r.top+r.height/2,peerTop=peer.getBoundingClientRect().top;
-          if(y<ownY-1)topRange.min=Math.max(topRange.min,peerTop+1);else if(y>ownY+1)topRange.max=Math.min(topRange.max,peerTop-1);
+          ownerPeers.push(ink.getBoundingClientRect());
+        }
+        const region=highlightOwnerLane(firstRect,ownerPeers,bounds);
+        // Allow a small shared strip for side-by-side packing. Actual panel
+        // rectangles still enforce non-overlap; text keeps its readable size.
+        const bleed=Math.min(32*unit,minimumHeight*.4);
+        const lane={...region,top:Math.max(bounds.top,region.top-bleed),height:0};
+        lane.height=Math.min(bounds.top+bounds.height,region.top+region.height+bleed)-lane.top;
+        const fitting=sizes.filter(size=>(size.minimumHeight ?? minimumHeight)<=lane.height);
+        if(ownerPeers.length && fitting.length){
+          placementBounds=lane;
+          sizes.splice(0,sizes.length,...fitting);minimumHeight=sizes[0].minimumHeight!;
+          for(const size of sizes)size.height=Math.min(size.height,lane.height);
+          // Try the actual horizontal room beside the icon before moving the
+          // panel. Widths follow geometry continuously instead of fixed steps.
+          const widths=[iconX-bounds.left-6*unit,bounds.left+bounds.width-iconX-iconBounds.width-6*unit];
+          for(const width of widths)if(width>=100*unit && width<sizes[0].width){
+            const measured=measure(width);
+            if(measured.minimumHeight<=lane.height)sizes.push({left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.min(lane.height,Math.max(measured.minimumHeight,sizes[0].height))});
+          }
+          for(const width of [160,120,100].map(w=>w*unit))if(width<sizes[0].width){
+            const compact=compactAnnotationPanel(popup,width,unit,sizes[0].height,bounds.height);
+            if(compact.minimumHeight<=lane.height)sizes.push(compact);
+          }
         }
       }
-      if(held && !manual && !expanded)preferred={left:popupPaper.left+held.x*popupPaper.width,top:popupPaper.top+held.y*popupPaper.height};
+      if(held && !manual && !expanded && !dragging){
+        placementBounds=bounds;
+        const width=held.width*unit,measured=measure(width);minimumHeight=measured.minimumHeight;
+        sizes.splice(0,sizes.length,{left:0,top:0,width,minimumHeight,height:Math.max(minimumHeight,held.height*unit)});
+      }
+      const topRange={min:placementBounds.top,max:placementBounds.top+placementBounds.height-minimumHeight};
+      const reading=readingSize.current;
+      if(!held && !manual && !expanded && !dragging && reading?.key===key){
+        const cap=Math.min(bounds.width,reading.width*Math.max(1,popupPaper.width/reading.pageWidth));
+        for(let i=sizes.length-1;i>=0;i--)if(sizes[i].width>cap+.01){
+          if(i)sizes.splice(i,1);
+          else {const measured=measure(cap);sizes[0]={left:0,top:0,width:cap,minimumHeight:measured.minimumHeight,height:Math.min(placementBounds.height,Math.max(measured.minimumHeight,sizes[0].height))};}
+        }
+        preferred=projectAnnotationPanel(reading.pose,iconBounds,sizes[0],popupPaper.width);
+      }
+      minimumHeight=sizes[0].minimumHeight ?? minimumHeight;
+      if(placementBounds.height<minimumHeight)placementBounds=bounds;
+      topRange.min=placementBounds.top;topRange.max=placementBounds.top+placementBounds.height-minimumHeight;
+      if(placementBounds===bounds && held && !manual && !expanded)preferred={left:popupPaper.left+held.x*popupPaper.width,top:popupPaper.top+held.y*popupPaper.height};
       const requested=preferred?{...preferred,width:sizes[0].width,height:sizes[0].height}:null;
-      const fit=(r:OverlayRect)=>({...r,left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-r.width,r.left)),top:Math.max(bounds.top,Math.min(bounds.top+bounds.height-r.height,r.top))});
+      const fit=(r:OverlayRect)=>({...r,left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-r.width,r.left)),top:Math.max(placementBounds.top,Math.min(placementBounds.top+placementBounds.height-r.height,r.top))});
       let fitted=requested?fit(requested):null;
       if(fitted && !manual && !expanded && previous && (Math.abs(previous.pageWidth-popupPaper.width)>.5 || Math.abs(previous.unit-unit)>.001)){
         const gap=Math.hypot(Math.max(fitted.left-iconX-iconBounds.width,iconX-fitted.left-fitted.width,0),Math.max(fitted.top-iconY-iconBounds.height,iconY-fitted.top-fitted.height,0));
@@ -248,17 +288,17 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       }
       const reusable=fitted && (manual || expanded || (fitted.top>=topRange.min && fitted.top<=topRange.max)) && !obstacles.some(o=>overlaysOverlap(fitted,o,0));
       let placed:OverlayRect,paired=false;
-      if(held && reusable && !manual && !expanded && !dragging)placed=fit({...sizes[0],left:preferred!.left,top:preferred!.top});
+      if(placementBounds===bounds && held && reusable && !manual && !expanded && !dragging)placed=fit({...sizes[0],left:preferred!.left,top:preferred!.top});
       else if(dragging && preferred)placed={...preferred,width:cardWidth,height};
       else if(expanded && focused.current){
         const point=focused.current;
         const top=Math.max(bounds.top,Math.min(bounds.top+bounds.height-(editing?Math.max(minimumHeight,140*unit):sizes[0].height),popupPaper.top+point.y*popupPaper.height));
         placed={...sizes[0],left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-sizes[0].width,popupPaper.left+point.x*popupPaper.width)),top,height:Math.min(sizes[0].height,bounds.top+bounds.height-top)};
-      }else placed=reusable?fitted!:placeReadableHighlightPopup(iconBounds,sizes,bounds,obstacles,direction,unit,preferred,minimumHeight,manual?undefined:topRange);
+      }else placed=reusable?fitted!:placeReadableHighlightPopup(iconBounds,sizes,placementBounds,obstacles,direction,unit,preferred,minimumHeight,manual?undefined:topRange,placementBounds===bounds?6*unit:2);
       if((!held || !reusable) && !manual && !expanded && !dragging){
         const collision=obstacles.some(o=>overlaysOverlap(placed,o,0));
         const ownerGap=Math.hypot(Math.max(placed.left-iconX-iconBounds.width,iconX-placed.left-placed.width,0),Math.max(placed.top-iconY-iconBounds.height,iconY-placed.top-placed.height,0));
-        if(collision || ownerGap>80*unit){
+        if(collision || ownerGap>80*unit || (preferred && Math.abs(placed.top-preferred.top)>24)){
           const peer=[...document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame]')].find(e=>e!==popup && e.dataset.highlightNoteOpen==='true' && e.dataset.popupTransient!=='true' && e.dataset.popupManual!=='true' && e.dataset.popupPage===popup.dataset.popupPage && Number(e.dataset.popupOpenOrder)<Number(popup.dataset.popupOpenOrder));
           const peerIcon=peer && document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(peer.dataset.highlightNotePopupFrame!)}"]`);
           if(peer && peerIcon){
@@ -268,24 +308,25 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
             const statics=[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar],[data-highlight-note-popup-frame]')]
               .filter(e=>e!==popup && e!==peer && e.dataset.popupTransient!=='true' && (!e.hasAttribute('data-highlight-note-popup-frame') || e.dataset.highlightNoteOpen==='true'))
               .map(e=>e.getBoundingClientRect()).filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height);
-            const variants=[220,200,190,160,120].map(w=>compactAnnotationPanel(peer,Math.min(w*pu,bounds.width),pu,pr.height,bounds.height));
+            const variants=[220,200,190,160,120,100].map(w=>compactAnnotationPanel(peer,Math.min(w*pu,pr.width,bounds.width),pu,pr.height,bounds.height));
             const ink=document.getElementById(peer.dataset.popupOwnerAnchor || '');
-            const ownVariants=[200,190,160,120].map(w=>compactAnnotationPanel(popup,Math.min(w*unit,bounds.width),unit,Math.min(placed.height,160*unit),bounds.height));
-            const pair=fitHighlightPair({icon:pi,rect:pr,sizes:[pr,...variants],unit:pu,minimum:pmin},{icon:iconBounds,rect:placed,sizes:[...sizes,...ownVariants],unit,minimum:minimumHeight},bounds,statics,(ink?.getBoundingClientRect().top || pi.top)<firstRect.top);
+            const ownVariants=[200,190,160,120,100].map(w=>compactAnnotationPanel(popup,Math.min(w*unit,sizes[0].width,bounds.width),unit,Math.min(placed.height,160*unit),bounds.height));
+            const pair=fitHighlightPair({icon:pi,rect:pr,sizes:[pr,...variants],unit:pu,minimum:pmin},{icon:iconBounds,rect:fitted || placed,sizes:[...sizes,...ownVariants],unit,minimum:minimumHeight},bounds,statics,(ink?.getBoundingClientRect().top || pi.top)<firstRect.top);
             if(pair){paired=true;window.dispatchEvent(new CustomEvent('highlight-popup-fit',{detail:{id:peer.dataset.highlightNotePopupFrame,rect:pair.a,page:popupPaper,unit:pu}}));placed=pair.b;cooperative.current={key,x:(placed.left-popupPaper.left)/popupPaper.width,y:(placed.top-popupPaper.top)/popupPaper.height,width:placed.width/unit,height:placed.height/unit,pageWidth:popupPaper.width,unit};}
           }
         }
       }
-      if(!manual && !expanded && !dragging && !held && !paired){
+      if(!manual && !expanded && !dragging && (placementBounds!==bounds || !held) && !paired){
         const ownerGap=Math.hypot(Math.max(placed.left-iconX-iconBounds.width,iconX-placed.left-placed.width,0),Math.max(placed.top-iconY-iconBounds.height,iconY-placed.top-placed.height,0));
         if(ownerGap>80*unit){
           const compact=[200,190,160,120].map(w=>compactAnnotationPanel(popup,Math.min(w*unit,bounds.width),unit,Math.min(placed.height,160*unit),bounds.height));
-          const near=placeReadableHighlightPopup(iconBounds,[...sizes,...compact],bounds,obstacles,direction,unit,undefined,minimumHeight,topRange);
+          const near=placeReadableHighlightPopup(iconBounds,[...sizes,...compact],placementBounds,obstacles,direction,unit,undefined,minimumHeight,topRange,placementBounds===bounds?6*unit:2);
           if(!obstacles.some(o=>overlaysOverlap(near,o,0)))placed=near;
         }
       }
       // Expanded views are temporary; do not save their size or position as the
       // reading layout. A dropped panel explicitly starts a new attachment.
+      if(!dragging && !expanded && !manual)readingSize.current={key,width:placed.width,pageWidth:popupPaper.width,pose:{dx:(placed.left-iconX)/unit,dy:(placed.top-iconY)/unit,width:placed.width/unit,height:placed.height/unit,unit,pageWidth:popupPaper.width,iconWidth:iconBounds.width/unit,iconHeight:iconBounds.height/unit}};
       if(!dragging && !expanded && previous?.key!==key)
         stable.current={key,width:placed.width/unit,height:placed.height/unit,dx:(placed.left-iconX)/unit,dy:(placed.top-iconY)/unit,page:Number(popupPage.dataset.pageNumber || 1),pageWidth:popupPaper.width,unit,iconWidth:iconBounds.width/unit,iconHeight:iconBounds.height/unit};
       else if(!dragging && !expanded && previous && viewport?.dataset.zoomGesture!=='true' && Math.abs(previous.unit-unit)<.001 && Math.abs(previous.pageWidth-popupPaper.width)<.5){
@@ -370,13 +411,13 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     const toolbarPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===highlightId && !interaction.current)schedule();};
     const peerPositioned=(event:Event)=>{const other=(event as CustomEvent).detail?.highlightId;if(!other || other===highlightId)return;
       const peer=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(other)}"]`);
-      if(Number(peer?.dataset.popupOpenOrder || 0)<Number(popupRef.current?.dataset.popupOpenOrder || 0) && !interaction.current)schedule();
+      if(peer && !interaction.current)schedule();
     };
     const fittedPeer=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.id!==highlightId)return;
       cooperative.current={key:stable.current?.key || '',x:(d.rect.left-d.page.left)/d.page.width,y:(d.rect.top-d.page.top)/d.page.height,width:d.rect.width/d.unit,height:d.rect.height/d.unit,pageWidth:d.page.width,unit:d.unit};position();
     };
     const reset=(event:Event)=>{if((event as CustomEvent).detail?.highlightId!==highlightId)return;
-      layoutRef.current=undefined;stable.current=null;cooperative.current=null;popupRef.current!.dataset.popupDocked='false';
+      layoutRef.current=undefined;stable.current=null;readingSize.current=null;cooperative.current=null;popupRef.current!.dataset.popupDocked='false';
       callbacks.current.onLayoutChange?.(undefined);position();
     };
     window.addEventListener('annotation-toolbar-positioned',toolbarPositioned);window.addEventListener('highlight-popup-positioned',peerPositioned);
@@ -458,7 +499,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       const popup=popupRef.current?.getBoundingClientRect();
       if(showPopup && popup && event.clientX>=popup.left-12 && event.clientX<=popup.right+12 && event.clientY>=popup.top-12 && event.clientY<=popup.bottom+12)return;
       if(interaction.current)return;
-      setHovered(false);onLeave();
+      onLeave();
     }}>
       <div ref={badgeRef} data-highlight-note-badge={highlightId}
         className="absolute flex items-center pointer-events-auto z-[90000]"
@@ -466,7 +507,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       <button ref={iconRef} type="button" data-highlight-note-icon={highlightId}
         className="relative before:absolute before:-inset-1.5 before:content-[''] flex shrink-0 items-center justify-center bg-[#f5c41a] hover:bg-[#e5b512] text-neutral-950 rounded-full border-2 border-white cursor-pointer"
         style={{visibility: 'hidden', boxSizing:'border-box', flexShrink: 0, transform: 'none', zoom: 1 }} title="Xem/Sửa ghi chú"
-        onMouseEnter={()=>{setHovered(true);onEnter();}}
+        onMouseEnter={onEnter}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => {
           e.stopPropagation();if(e.detail===2)return;
@@ -479,7 +520,8 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
           moveSide();
         }}
         onContextMenu={e => { e.stopPropagation(); e.preventDefault(); }}>
-        {hovered ? (iconSide==='above'?<ChevronDown size={ICON_GLYPH_SIZE}/>:<ChevronUp size={ICON_GLYPH_SIZE}/>) : <MessageSquare size={ICON_GLYPH_SIZE} className="fill-neutral-950 stroke-neutral-950"/>}
+        {iconSide==='above'?<ChevronDown className="highlight-note-direction" size={ICON_GLYPH_SIZE}/>:<ChevronUp className="highlight-note-direction" size={ICON_GLYPH_SIZE}/>}
+        <MessageSquare size={ICON_GLYPH_SIZE} className="highlight-note-glyph fill-neutral-950 stroke-neutral-950"/>
       </button>
       </div>
       {<>

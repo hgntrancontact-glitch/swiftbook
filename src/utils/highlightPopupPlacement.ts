@@ -3,6 +3,20 @@ import {overlaysOverlap,placeOverlayNear,type OverlayRect} from './overlayPlacem
 export type NoteSide = 'above' | 'below';
 const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(Math.max(min,max),value));
 
+/** Reserve space by the owners' document positions, never by other popups'
+ * last rendered positions. These boundaries move continuously with the page. */
+export function highlightOwnerLane(owner:OverlayRect,peers:OverlayRect[],page:OverlayRect):OverlayRect {
+ const center=owner.top+owner.height/2;
+ let top=page.top,bottom=page.top+page.height;
+ for(const peer of peers){
+  const y=peer.top+peer.height/2;
+  if(y<center-.01)top=Math.max(top,(center+y)/2);
+  else if(y>center+.01)bottom=Math.min(bottom,(center+y)/2);
+ }
+ top=clamp(top,page.top,page.top+page.height);bottom=clamp(bottom,top,page.top+page.height);
+ return {...page,top,height:bottom-top};
+}
+
 /** The icon owns the side. Lack of room changes the card size, never its side. */
 export function highlightPopupRoom(icon:OverlayRect, bounds:OverlayRect, side:NoteSide, gap:number) {
   return Math.max(1, side==='above' ? icon.top-gap-bounds.top : bounds.top+bounds.height-icon.top-icon.height-gap);
@@ -69,8 +83,7 @@ export function highlightPopupDropPage<T extends OverlayRect>(popup:OverlayRect,
 
 /** Keep readable UI and search near the owner before sacrificing proximity.
  * Header/footer stay intact; only the body loses height and becomes scrollable. */
-export function placeReadableHighlightPopup(icon:OverlayRect,sizes:(OverlayRect & {minimumHeight?:number})[],bounds:OverlayRect,obstacles:OverlayRect[],side:NoteSide,unit:number,preferred?:{left:number;top:number},minimumHeight=112*unit,topRange?:{min:number;max:number}) {
- const gap=6*unit;
+export function placeReadableHighlightPopup(icon:OverlayRect,sizes:(OverlayRect & {minimumHeight?:number})[],bounds:OverlayRect,obstacles:OverlayRect[],side:NoteSide,unit:number,preferred?:{left:number;top:number},minimumHeight=112*unit,topRange?:{min:number;max:number},gap=6*unit) {
  const distance=(a:OverlayRect,b:OverlayRect)=>Math.hypot(Math.max(a.left-b.left-b.width,b.left-a.left-a.width,0),Math.max(a.top-b.top-b.height,b.top-a.top-a.height,0));
  const candidates=sizes.flatMap(size=>{
   const minHeight=Math.min(size.minimumHeight ?? minimumHeight,bounds.height);
@@ -96,7 +109,7 @@ export function placeReadableHighlightPopup(icon:OverlayRect,sizes:(OverlayRect 
   const collision=obstacles.reduce((sum,o)=>sum+Math.max(0,Math.min(r.left+r.width,o.left+o.width)-Math.max(r.left,o.left))*Math.max(0,Math.min(r.top+r.height,o.top+o.height)-Math.max(r.top,o.top)),0);
   const offSide=side==='above'?r.top+r.height>icon.top:r.top<icon.top+icon.height;
   const sizeLoss=Math.max(0,1-r.height/Math.max(1,desired.height));
-  return collision*1e7+(preferred?Math.hypot(r.left-preferred.left,r.top-preferred.top):distance(r,icon))*100+
+  return collision*1e7+(preferred?Math.hypot(r.left-preferred.left,3*(r.top-preferred.top)):distance(r,icon))*100+
     (offSide?20:0)+sizeLoss*25+Math.abs(r.width-desired.width)*.03+Math.hypot(r.left+r.width-icon.left-icon.width,r.top+r.height/2-icon.top)*.01;
  };
  return candidates.sort((a,b)=>score(a)-score(b))[0];
