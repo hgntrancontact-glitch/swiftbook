@@ -91,10 +91,10 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
   const lastDistance=useRef(Infinity),leaveDelay=useRef(0);
   const cancelLeave=()=>{if(leaveTimer.current)clearTimeout(leaveTimer.current);leaveTimer.current=null;};
   const queueLeave=(delay=280)=>{
-    if(previewMode!=='auto' || Date.now()<resetUntil.current || (hoveredNoteHlId && document.querySelector(`[data-highlight-note-overlay="${CSS.escape(hoveredNoteHlId)}"][data-highlight-note-interacting]`)))return;
+    if(previewMode!=='auto' || noteEditing.current || Date.now()<resetUntil.current || (hoveredNoteHlId && document.querySelector(`[data-highlight-note-overlay="${CSS.escape(hoveredNoteHlId)}"][data-highlight-note-interacting]`)))return;
     if(leaveTimer.current && delay>=leaveDelay.current)return;
     cancelLeave();leaveDelay.current=delay;
-    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;setHoveredNoteHlId(null);},delay);
+    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;if(!noteEditing.current)setHoveredNoteHlId(null);},delay);
   };
   useEffect(()=>()=>cancelLeave(),[]);
   useEffect(()=>{
@@ -300,7 +300,7 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
                 onPosition={layout=>popupPositions.current.set(hl.id,layout)}
               >
                 <HighlightNoteCard highlight={hl} open={hoveredNoteHlId===hl.id} mode={previewMode}
-                  onInteraction={active=>{noteEditing.current=active;}}
+                  onInteraction={active=>{noteEditing.current=active;if(active)cancelLeave();}}
                   onSave={note=>onUpdateHighlightNote?.(hl.id,note)}
                   onColor={color=>onUpdateHighlightColor?.(hl.id,color)}
                   onUpdate={updates=>onUpdateHighlight?.(hl.id,updates,true)}
@@ -390,25 +390,7 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
                   className="w-full text-xs p-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none h-18"
                   autoFocus
                 />
-                <div className="flex justify-end gap-1.5">
-                  <button
-                    onClick={() => setEditingNote(null)}
-                    className="px-2.5 py-1 text-[11px] rounded text-neutral-600 hover:bg-neutral-100 font-medium cursor-pointer"
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (onUpdateHighlightNote) {
-                        onUpdateHighlightNote(hl.id, editingNote.text);
-                      }
-                      setEditingNote(null);closeToolbar();openNotePreview(hl.id);
-                    }}
-                    className="px-2.5 py-1 text-[11px] rounded bg-neutral-900 text-white hover:bg-black font-medium cursor-pointer"
-                  >
-                    Lưu
-                  </button>
-                </div>
+
               </div>
             ) : (
               <div>
@@ -428,6 +410,27 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
               </div>
             )}
             </AnnotationScrollArea>
+            {editingNote?.id===hl.id && <div data-highlight-toolbar-edit-actions className="shrink-0 mt-2">
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    onClick={() => setEditingNote(null)}
+                    className="px-2.5 py-1 text-[11px] rounded text-neutral-600 hover:bg-neutral-100 font-medium cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (onUpdateHighlightNote) {
+                        onUpdateHighlightNote(hl.id, editingNote.text);
+                      }
+                      setEditingNote(null);closeToolbar();openNotePreview(hl.id);
+                    }}
+                    className="px-2.5 py-1 text-[11px] rounded bg-neutral-900 text-white hover:bg-black font-medium cursor-pointer"
+                  >
+                    Lưu
+                  </button>
+                </div>
+            </div>}
             {hl.note && editingNote?.id!==hl.id && <button
               onClick={() => setEditingNote({ id: hl.id, text: hl.note || '' })}
               className="mt-1.5 shrink-0 text-[10.5px] text-amber-700 hover:text-amber-900 font-medium flex items-center gap-1 cursor-pointer">

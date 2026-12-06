@@ -1,5 +1,6 @@
+import {compactAnnotationPanel,measureAnnotationPanel,projectAnnotationPanel,type AnchoredPanel} from '../utils/annotationPanelSize';
 import {overlaysOverlap,type OverlayRect} from '../utils/overlayPlacement';
-import {highlightPopupDropPage,highlightPopupScale,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
+import {fitHighlightPair,highlightPopupDropPage,highlightPopupScale,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { initialNoteSide, pageNoteGeometry, type PagePoint } from '../utils/pageNoteGeometry';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -45,7 +46,9 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   // this host preserves the editor draft while keeping scrolling fully native.
   const [popupHost]=useState(()=>{const e=document.createElement('div');e.className='absolute inset-0 pointer-events-none z-[91000]';return e;});
   useLayoutEffect(()=>()=>popupHost.remove(),[popupHost]);
-  const stable=useRef<{key:string;width:number;height:number;dx:number;dy:number;page:number;pageWidth:number;unit:number}|null>(null);
+  const stable=useRef<(AnchoredPanel & {key:string;page:number})|null>(null);
+  const cooperative=useRef<{key:string;x:number;y:number;width:number;height:number;pageWidth:number;unit:number}|null>(null);
+  const focused=useRef<{x:number;y:number}|null>(null);
   const interactionPending=useRef(false);
   const layoutRef=useRef(layout);
   if(!interactionPending.current)layoutRef.current=layout;
@@ -58,7 +61,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
   const moveSide=()=>{
     if(anchorId===bottomAnchorId)return;
     const next=directionRef.current==='above'?'below':'above';
-    sideRef.current.side=next;placementRef.current=null;stable.current=null;directionRef.current=next;
+    sideRef.current.side=next;placementRef.current=null;stable.current=null;cooperative.current=null;directionRef.current=next;
     layoutRef.current=undefined;callbacks.current.onLayoutChange?.(undefined);
     setIconSide(next);onSideChange(next);positionRef.current?.();
   };
@@ -158,73 +161,140 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(!popup.dataset.popupOpenOrder)popup.dataset.popupOpenOrder=String(++popupOpenOrder);
       const card=popup.firstElementChild as HTMLElement|null,inner=card?.firstElementChild as HTMLElement|null;
       popup.dataset.popupUnit=String(unit);popup.dataset.popupBaseUnit=String(baseUnit);
+      popup.dataset.popupCompact=String((custom?.width || POPUP_WIDTH)<200);
       popup.style.borderRadius=`${12*unit}px`;popup.style.overflow='visible';
       if(card){
         card.style.zoom='1';card.style.maxWidth='none';
         card.style.setProperty('--highlight-ui-scale',String(unit));
         card.style.setProperty('--panel-ui-scale',String(unit));
       }
-      let cardWidth=Math.min(bounds.width,Math.max(POPUP_WIDTH,custom?.width || POPUP_WIDTH)*unit);
+      let cardWidth=Math.min(bounds.width,(custom?.width || POPUP_WIDTH)*unit);
+      const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]');
+      let chrome=48*unit;
       const measure=(width:number)=>{
         popup.style.width=`${width}px`;popup.style.height='';popup.style.maxHeight='none';
         if(card){card.style.width=`${width}px`;card.style.height='';card.style.maxHeight='none';}
         if(inner){inner.style.height='';inner.style.maxHeight='none';}
-        return card?.getBoundingClientRect().height || 100*unit;
+        const editor=popup.querySelector<HTMLTextAreaElement>('textarea');
+        if(editor){editor.style.height='0px';editor.style.height=`${Math.max(80,editor.scrollHeight)}px`;}
+        const measured=measureAnnotationPanel(card || popup,body);
+        chrome=measured.chrome || chrome;
+        return {height:measured.height || 112*unit,minimumHeight:Math.min(bounds.height,chrome+Math.min(measured.content || 36*unit,36*unit))};
       };
-      const editing=!!popup.querySelector('[data-note-editing]');
-      const key=[popupScale,direction,editing,popup.querySelector('textarea')?.value || bodyText(popup),popup.querySelector('[data-highlight-popup-palette]')?'palette':'',popup.querySelector('[data-highlight-delete-confirm]')?'delete':''].join('|');
+      const editing=!!popup.querySelector('[data-note-editing]'),expanded=!!popup.querySelector('[data-note-expanded]');
       const previous=stable.current;
-      // Peer deletion and zoom must not remeasure this note into a different
-      // column. Reflow only its own content/UI state, or an explicit resize.
-      const reuseSize=previous?.key===key && !interaction.current;
-      const sizes:OverlayRect[]=reuseSize?
+      if(expanded && !focused.current){
+        const r=popup.getBoundingClientRect();focused.current={x:(r.left-popupPaper.left)/popupPaper.width,y:(r.top-popupPaper.top)/popupPaper.height};
+      }
+      if(!expanded)focused.current=null;
+      popup.dataset.popupTransient=String(expanded);popupHost.style.zIndex=expanded?'93000':'91000';
+      const key=[popupScale,direction,bodyText(popup)].join('|');
+      const held=cooperative.current?.key===key && Math.abs(cooperative.current.pageWidth-popupPaper.width)<.5 && Math.abs(cooperative.current.unit-unit)<.001?cooperative.current:null;
+      const reuseSize=!expanded && previous?.key===key && !interaction.current;
+      const sizes:(OverlayRect & {minimumHeight?:number})[]=reuseSize?
         [{left:0,top:0,width:Math.min(previous.width*unit,bounds.width),height:Math.min(previous.height*unit,bounds.height)}]:
-        [...new Set([cardWidth,...(!custom?[Math.min(320*unit,bounds.width),Math.min(380*unit,bounds.width)]:[])])]
-          .map(width=>({left:0,top:0,width,height:Math.min(custom?Math.max(88,custom.height)*unit:measure(width),(editing?360:320)*unit,bounds.height)}));
-      if(editing && !reuseSize && !interaction.current){const wide=Math.min(420*unit,bounds.width);sizes.splice(0,sizes.length,{left:0,top:0,width:wide,height:Math.min(measure(wide),360*unit,bounds.height)});}
+        [...new Set([cardWidth,...(!custom?[Math.min(220*unit,bounds.width),Math.min(320*unit,bounds.width),Math.min(380*unit,bounds.width)]:[])])]
+          .map(width=>{const measured=measure(width);return {left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.min(custom?Math.max(1,custom.height)*unit:measured.height,320*unit,bounds.height)};});
+      if(expanded && !interaction.current){const wide=Math.min((editing?420:320)*unit,bounds.width),measured=measure(wide);sizes.splice(0,sizes.length,{left:0,top:0,width:wide,minimumHeight:measured.minimumHeight,height:Math.min(measured.height,360*unit,bounds.height)});}
+      // Keep a real two-line reading area before resorting to scrolling.
+      if(reuseSize)sizes[0].minimumHeight=measure(sizes[0].width).minimumHeight;
+      const minimumHeight=sizes[0].minimumHeight!;
+      for(const size of sizes)size.height=Math.max(size.minimumHeight!,size.height);
+      if(held && !expanded && !interaction.current){const width=held.width*unit,measured=measure(width);sizes.splice(0,sizes.length,{left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.max(measured.minimumHeight,held.height*unit)});}
       let height=sizes[0].height;
-      const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]');
       let preferred=custom?(custom.pageNumber!==undefined?
         {left:popupPaper.left+custom.x*popupPaper.width/100,top:popupPaper.top+custom.y*popupPaper.height/100}:
         custom.anchorX!==undefined && custom.anchorY!==undefined?{left:iconX+custom.anchorX*unit,top:iconY+custom.anchorY*unit}:undefined):undefined;
-      if(previous && (previous.key===key || editing) && previous.page===Number(popupPage.dataset.pageNumber || 1) && (!custom || custom.automatic)){preferred={left:iconX+previous.dx*unit,top:iconY+previous.dy*unit};}
+      if(previous && previous.page===Number(popupPage.dataset.pageNumber || 1) && (!custom || custom.automatic))preferred=projectAnnotationPanel(previous,iconBounds,sizes[0],popupPaper.width);
       const toolbar=document.querySelector<HTMLElement>(`[data-highlight-toolbar="${CSS.escape(highlightId)}"]`);
       const toolbarRect=toolbarOpen && toolbar?toolbar.getBoundingClientRect():null;
       const dragging=!!interaction.current;
-      const obstacles=[iconBounds,...[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar],[data-highlight-note-popup-frame]')]
-        .filter(el=>el!==popup && (!el.hasAttribute('data-highlight-note-popup-frame') || settleRef.current || Number(el.dataset.popupOpenOrder || 0)<Number(popup.dataset.popupOpenOrder)) && !(el===toolbar && popupFirst && !settleRef.current) &&
+      const manual=!!custom && !custom.automatic;
+      const obstacles=expanded?[]:[iconBounds,...[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar],[data-highlight-note-popup-frame]')]
+        .filter(el=>el!==popup && (!manual || !el.hasAttribute('data-highlight-height')) && el.dataset.popupTransient!=='true' && (!el.hasAttribute('data-highlight-note-popup-frame') || settleRef.current || Number(el.dataset.popupOpenOrder || 0)<Number(popup.dataset.popupOpenOrder)) && !(el===toolbar && popupFirst && !settleRef.current) &&
           (!el.hasAttribute('data-highlight-note-popup-frame') || el.closest<HTMLElement>('[data-highlight-note-open]')?.dataset.highlightNoteOpen==='true'))
         .map(el=>el.getBoundingClientRect())
         .filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height)];
-      // Keep automatic panels in their owner's reading band during zoom.
-      // Ink anchors already have the new page transform; peer panels may still
-      // be on the preceding frame. Reserve enough height for header/body/footer.
-      let placementBounds={...bounds};
-      if((!custom || custom.automatic) && (!previous || Math.abs(previous.pageWidth-popupPaper.width)>.5)){
-        const ownY=firstRect.top+firstRect.height/2;
-        let top=bounds.top,bottom=bounds.top+bounds.height;
-        for(const peer of document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame]')){
-          if(peer===popup || peer.dataset.highlightNoteOpen!=='true' || peer.dataset.popupManual==='true')continue;
-          const ink=document.getElementById(peer.dataset.popupOwnerAnchor || '');
-          if(!ink || ink.closest('[data-page-container]')!==ownerPage)continue;
-          const r=ink.getBoundingClientRect(),otherY=r.top+r.height/2,mid=(ownY+otherY)/2;
-          if(otherY<ownY-1)top=Math.max(top,mid);else if(otherY>ownY+1)bottom=Math.min(bottom,mid);
+      if(reuseSize && previous && !manual && !expanded && (Math.abs(previous.pageWidth-popupPaper.width)>.5 || Math.abs(previous.unit-unit)>.001)){
+        // The old width may no longer fit between two badges even though the
+        // projected anchor is close. Try a compact readable width before moving.
+        for(const width of [220,320,380].map(w=>Math.min(w*unit,bounds.width)))if(!sizes.some(s=>Math.abs(s.width-width)<1))
+          {const measured=measure(width);sizes.push({left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.max(measured.minimumHeight,Math.min(measured.height,previous.height*unit,bounds.height))});}
+      }
+      if(preferred && !manual && !expanded && (!previous || previous.key!==key || Math.abs(previous.pageWidth-popupPaper.width)>.5 || Math.abs(previous.unit-unit)>.001)){
+        const gapToOwner=Math.hypot(Math.max(preferred.left-iconX-iconBounds.width,iconX-preferred.left-sizes[0].width,0),Math.max(preferred.top-iconY-iconBounds.height,iconY-preferred.top-sizes[0].height,0));
+        if(gapToOwner>80*unit){
+          preferred=undefined;
+          for(const width of [220,320,380].map(w=>Math.min(w*unit,bounds.width)))if(!sizes.some(s=>Math.abs(s.width-width)<1)){const measured=measure(width);sizes.push({left:0,top:0,width,minimumHeight:measured.minimumHeight,height:Math.max(measured.minimumHeight,Math.min(measured.height,reuseSize?previous!.height*unit:320*unit,bounds.height))});}
         }
-        if(bottom-top<88*unit){const missing=88*unit-(bottom-top);if(top===bounds.top)bottom=Math.min(bounds.top+bounds.height,bottom+missing);else top=Math.max(bounds.top,top-missing);}
-        placementBounds={...bounds,top,height:Math.max(1,bottom-top)};
-        for(const size of sizes)size.height=Math.min(size.height,placementBounds.height);
       }
-      if(preferred && previous && Math.abs(previous.pageWidth-popupPaper.width)>.5 && (!custom || custom.automatic) && !editing){
-        const distance=Math.hypot(Math.max(preferred.left-iconX-iconBounds.width,iconX-preferred.left-sizes[0].width,0),Math.max(preferred.top-iconY-iconBounds.height,iconY-preferred.top-sizes[0].height,0));
-        if(distance>60*unit)preferred=undefined;
+      const topRange={min:bounds.top,max:bounds.top+bounds.height-minimumHeight};
+      if(!manual && !expanded){
+        const ownY=firstRect.top+firstRect.height/2;
+        for(const peer of document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame]')){
+          if(peer===popup || peer.dataset.highlightNoteOpen!=='true' || peer.dataset.popupManual==='true' || peer.dataset.popupTransient==='true' || Number(peer.dataset.popupOpenOrder)>=Number(popup.dataset.popupOpenOrder))continue;
+          const ink=document.getElementById(peer.dataset.popupOwnerAnchor || '');if(!ink || ink.closest('[data-page-container]')!==ownerPage)continue;
+          const r=ink.getBoundingClientRect(),y=r.top+r.height/2,peerTop=peer.getBoundingClientRect().top;
+          if(y<ownY-1)topRange.min=Math.max(topRange.min,peerTop+1);else if(y>ownY+1)topRange.max=Math.min(topRange.max,peerTop-1);
+        }
       }
+      if(held && !manual && !expanded)preferred={left:popupPaper.left+held.x*popupPaper.width,top:popupPaper.top+held.y*popupPaper.height};
       const requested=preferred?{...preferred,width:sizes[0].width,height:sizes[0].height}:null;
-      const fitted=requested?{...requested,left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-requested.width,requested.left)),top:Math.max(placementBounds.top,Math.min(placementBounds.top+placementBounds.height-requested.height,requested.top))}:null;
-      const reusable=fitted && !obstacles.some(o=>overlaysOverlap(fitted,o,0));
-      let placed:OverlayRect=dragging && preferred?{...preferred,width:cardWidth,height}:reusable?fitted!:
-        placeReadableHighlightPopup(iconBounds,sizes,placementBounds,obstacles,direction,unit,preferred);
-      if(!dragging && previous?.key!==key)stable.current={key,width:placed.width/unit,height:placed.height/unit,dx:(placed.left-iconX)/unit,dy:(placed.top-iconY)/unit,page:Number(popupPage.dataset.pageNumber || 1),pageWidth:popupPaper.width,unit};
-      else if(!dragging && previous && viewport?.dataset.zoomGesture!=='true' && Math.abs(previous.unit-unit)<.001 && Math.abs(previous.pageWidth-popupPaper.width)<.5){previous.width=placed.width/unit;previous.height=placed.height/unit;previous.dx=(placed.left-iconX)/unit;previous.dy=(placed.top-iconY)/unit;}
+      const fit=(r:OverlayRect)=>({...r,left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-r.width,r.left)),top:Math.max(bounds.top,Math.min(bounds.top+bounds.height-r.height,r.top))});
+      let fitted=requested?fit(requested):null;
+      if(fitted && !manual && !expanded && previous && (Math.abs(previous.pageWidth-popupPaper.width)>.5 || Math.abs(previous.unit-unit)>.001)){
+        const gap=Math.hypot(Math.max(fitted.left-iconX-iconBounds.width,iconX-fitted.left-fitted.width,0),Math.max(fitted.top-iconY-iconBounds.height,iconY-fitted.top-fitted.height,0));
+        if(gap>80*unit){preferred=undefined;fitted=null;}
+      }
+      const reusable=fitted && (manual || expanded || (fitted.top>=topRange.min && fitted.top<=topRange.max)) && !obstacles.some(o=>overlaysOverlap(fitted,o,0));
+      let placed:OverlayRect,paired=false;
+      if(held && reusable && !manual && !expanded && !dragging)placed=fit({...sizes[0],left:preferred!.left,top:preferred!.top});
+      else if(dragging && preferred)placed={...preferred,width:cardWidth,height};
+      else if(expanded && focused.current){
+        const point=focused.current;
+        const top=Math.max(bounds.top,Math.min(bounds.top+bounds.height-(editing?Math.max(minimumHeight,140*unit):sizes[0].height),popupPaper.top+point.y*popupPaper.height));
+        placed={...sizes[0],left:Math.max(bounds.left,Math.min(bounds.left+bounds.width-sizes[0].width,popupPaper.left+point.x*popupPaper.width)),top,height:Math.min(sizes[0].height,bounds.top+bounds.height-top)};
+      }else placed=reusable?fitted!:placeReadableHighlightPopup(iconBounds,sizes,bounds,obstacles,direction,unit,preferred,minimumHeight,manual?undefined:topRange);
+      if((!held || !reusable) && !manual && !expanded && !dragging){
+        const collision=obstacles.some(o=>overlaysOverlap(placed,o,0));
+        const ownerGap=Math.hypot(Math.max(placed.left-iconX-iconBounds.width,iconX-placed.left-placed.width,0),Math.max(placed.top-iconY-iconBounds.height,iconY-placed.top-placed.height,0));
+        if(collision || ownerGap>80*unit){
+          const peer=[...document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame]')].find(e=>e!==popup && e.dataset.highlightNoteOpen==='true' && e.dataset.popupTransient!=='true' && e.dataset.popupManual!=='true' && e.dataset.popupPage===popup.dataset.popupPage && Number(e.dataset.popupOpenOrder)<Number(popup.dataset.popupOpenOrder));
+          const peerIcon=peer && document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(peer.dataset.highlightNotePopupFrame!)}"]`);
+          if(peer && peerIcon){
+            const pr=peer.getBoundingClientRect(),pu=Number(peer.dataset.popupUnit || 1),pi=peerIcon.getBoundingClientRect();
+            const pbody=peer.querySelector<HTMLElement>('[data-highlight-note-body]'),area=pbody?.closest<HTMLElement>('[data-annotation-scroll-area]');
+            const pchrome=pr.height-(area?.getBoundingClientRect().height || 0),pmin=pchrome+Math.min(pbody?.scrollHeight || 36*pu,36*pu);
+            const statics=[...document.querySelectorAll<HTMLElement>('[data-highlight-height],[data-highlight-note-icon],[data-highlight-toolbar],[data-highlight-note-popup-frame]')]
+              .filter(e=>e!==popup && e!==peer && e.dataset.popupTransient!=='true' && (!e.hasAttribute('data-highlight-note-popup-frame') || e.dataset.highlightNoteOpen==='true'))
+              .map(e=>e.getBoundingClientRect()).filter(r=>r.width>0 && r.height>0 && r.right>bounds.left && r.left<bounds.left+bounds.width && r.bottom>bounds.top && r.top<bounds.top+bounds.height);
+            const variants=[220,200,190,160,120].map(w=>compactAnnotationPanel(peer,Math.min(w*pu,bounds.width),pu,pr.height,bounds.height));
+            const ink=document.getElementById(peer.dataset.popupOwnerAnchor || '');
+            const ownVariants=[200,190,160,120].map(w=>compactAnnotationPanel(popup,Math.min(w*unit,bounds.width),unit,Math.min(placed.height,160*unit),bounds.height));
+            const pair=fitHighlightPair({icon:pi,rect:pr,sizes:[pr,...variants],unit:pu,minimum:pmin},{icon:iconBounds,rect:placed,sizes:[...sizes,...ownVariants],unit,minimum:minimumHeight},bounds,statics,(ink?.getBoundingClientRect().top || pi.top)<firstRect.top);
+            if(pair){paired=true;window.dispatchEvent(new CustomEvent('highlight-popup-fit',{detail:{id:peer.dataset.highlightNotePopupFrame,rect:pair.a,page:popupPaper,unit:pu}}));placed=pair.b;cooperative.current={key,x:(placed.left-popupPaper.left)/popupPaper.width,y:(placed.top-popupPaper.top)/popupPaper.height,width:placed.width/unit,height:placed.height/unit,pageWidth:popupPaper.width,unit};}
+          }
+        }
+      }
+      if(!manual && !expanded && !dragging && !held && !paired){
+        const ownerGap=Math.hypot(Math.max(placed.left-iconX-iconBounds.width,iconX-placed.left-placed.width,0),Math.max(placed.top-iconY-iconBounds.height,iconY-placed.top-placed.height,0));
+        if(ownerGap>80*unit){
+          const compact=[200,190,160,120].map(w=>compactAnnotationPanel(popup,Math.min(w*unit,bounds.width),unit,Math.min(placed.height,160*unit),bounds.height));
+          const near=placeReadableHighlightPopup(iconBounds,[...sizes,...compact],bounds,obstacles,direction,unit,undefined,minimumHeight,topRange);
+          if(!obstacles.some(o=>overlaysOverlap(near,o,0)))placed=near;
+        }
+      }
+      // Expanded views are temporary; do not save their size or position as the
+      // reading layout. A dropped panel explicitly starts a new attachment.
+      if(!dragging && !expanded && previous?.key!==key)
+        stable.current={key,width:placed.width/unit,height:placed.height/unit,dx:(placed.left-iconX)/unit,dy:(placed.top-iconY)/unit,page:Number(popupPage.dataset.pageNumber || 1),pageWidth:popupPaper.width,unit,iconWidth:iconBounds.width/unit,iconHeight:iconBounds.height/unit};
+      else if(!dragging && !expanded && previous && viewport?.dataset.zoomGesture!=='true' && Math.abs(previous.unit-unit)<.001 && Math.abs(previous.pageWidth-popupPaper.width)<.5){
+        // A neighbour may require less reading height. Keep that settled height
+        // when it disappears, without overwriting the owner's attachment point.
+        const next=Math.min(previous.height,placed.height/unit);
+        if(previous.dy+previous.height<=0)previous.dy+=previous.height-next;
+        previous.height=next;
+      }
       const docked=!custom && !!toolbarRect;
       settleRef.current=false;
       popup.dataset.popupDocked=String(docked || !!custom?.automatic);
@@ -235,9 +305,10 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
         pageNumber:Number(popupPage.dataset.pageNumber || ownerPage.dataset.pageNumber || 1),pageWidth:popupPaper.width/unit*popupScale,anchorMode:(!custom && !docked?'icon':'page') as 'icon'|'page',width:placed.width/unit,height:placed.height/unit,
         anchorX:(placed.left-iconX)/unit,anchorY:(placed.top-iconY)/unit,automatic:docked || custom?.automatic || false,uiScale:unit/baseUnit,uiWidth:basis};
       actualLayout.current=placedLayout;callbacks.current.onPosition?.(placedLayout);
-      if(docked && !custom){layoutRef.current=placedLayout;callbacks.current.onLayoutChange?.(placedLayout);}
+      if(docked && !custom && !expanded){layoutRef.current=placedLayout;callbacks.current.onLayoutChange?.(placedLayout);}
       geometry.popup={x:0,y:0,dx:(placed.left-slot.left)/live,dy:(placed.top-slot.top)/live};
       height=placed.height/live;cardWidth=placed.width/live;
+      popup.dataset.popupCompact=String(placed.width/unit<200);
       popup.style.width=sized(cardWidth);popup.style.height=sized(height);popup.style.maxHeight=sized(height);
       popup.style.setProperty('--highlight-popup-height',sized(height));
       if(card){card.style.width=sized(cardWidth);card.style.height='100%';card.style.maxHeight='100%';card.style.overflow='hidden';}
@@ -283,6 +354,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     const root = rootRef.current;
     root?.addEventListener('wheel', wheel, { passive: false });popupHost.addEventListener('wheel',wheel,{passive:false});
     const schedule=()=> {if(!frame) frame=requestAnimationFrame(()=>{frame=0;position();});};
+    popupRef.current?.addEventListener('input',schedule);
 
     const body=popupRef.current?.querySelector('[data-highlight-note-body]');
     const resize = new ResizeObserver(schedule);
@@ -294,18 +366,21 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
 
     mutation.observe(anchor, { attributes: true, attributeFilter: ['style'] });
     if(bottomAnchor!==anchor) mutation.observe(bottomAnchor!, { attributes: true, attributeFilter: ['style'] });
-    if (popupRef.current) mutation.observe(popupRef.current, { childList: true, characterData: true, subtree: true,attributes:true,attributeFilter:['data-note-editing'] });
+    if (popupRef.current) mutation.observe(popupRef.current, { childList: true, characterData: true, subtree: true,attributes:true,attributeFilter:['data-note-editing','data-note-expanded'] });
     const toolbarPositioned=(event:Event)=>{if((event as CustomEvent).detail?.highlightId===highlightId && !interaction.current)schedule();};
     const peerPositioned=(event:Event)=>{const other=(event as CustomEvent).detail?.highlightId;if(!other || other===highlightId)return;
       const peer=document.querySelector<HTMLElement>(`[data-highlight-note-popup-frame="${CSS.escape(other)}"]`);
       if(Number(peer?.dataset.popupOpenOrder || 0)<Number(popupRef.current?.dataset.popupOpenOrder || 0) && !interaction.current)schedule();
     };
+    const fittedPeer=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.id!==highlightId)return;
+      cooperative.current={key:stable.current?.key || '',x:(d.rect.left-d.page.left)/d.page.width,y:(d.rect.top-d.page.top)/d.page.height,width:d.rect.width/d.unit,height:d.rect.height/d.unit,pageWidth:d.page.width,unit:d.unit};position();
+    };
     const reset=(event:Event)=>{if((event as CustomEvent).detail?.highlightId!==highlightId)return;
-      layoutRef.current=undefined;stable.current=null;popupRef.current!.dataset.popupDocked='false';
+      layoutRef.current=undefined;stable.current=null;cooperative.current=null;popupRef.current!.dataset.popupDocked='false';
       callbacks.current.onLayoutChange?.(undefined);position();
     };
     window.addEventListener('annotation-toolbar-positioned',toolbarPositioned);window.addEventListener('highlight-popup-positioned',peerPositioned);
-    window.addEventListener('highlight-popup-reset',reset);
+    window.addEventListener('highlight-popup-reset',reset);window.addEventListener('highlight-popup-fit',fittedPeer);
     window.addEventListener('resize', schedule);
     position();
     return () => {
@@ -318,8 +393,9 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutation.disconnect();
+      popupRef.current?.removeEventListener('input',schedule);
       window.removeEventListener('resize', schedule);
-      window.removeEventListener('annotation-toolbar-positioned',toolbarPositioned);window.removeEventListener('highlight-popup-positioned',peerPositioned);window.removeEventListener('highlight-popup-reset',reset);
+      window.removeEventListener('annotation-toolbar-positioned',toolbarPositioned);window.removeEventListener('highlight-popup-positioned',peerPositioned);window.removeEventListener('highlight-popup-reset',reset);window.removeEventListener('highlight-popup-fit',fittedPeer);
     };
   }, [anchorId, bottomAnchorId, scopeId, mode, showPopup,portalTarget,popupScale,layout,toolbarOpen,popupFirst]);
 
@@ -335,7 +411,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
     const pages=[...(ownerPage?.closest('[data-workspace-doc]') || document).querySelectorAll<HTMLElement>('[data-page-container]')];
     const page=(pages.find(el=>Number(el.dataset.pageNumber)===layoutRef.current?.pageNumber) || ownerPage)?.getBoundingClientRect();if(!page)return;
     event.preventDefault();event.stopPropagation();
-    interactionPending.current=true;
+    cooperative.current=null;interactionPending.current=true;
     interaction.current={pointer:event.pointerId,corner,x:event.clientX,y:event.clientY,rect:popupRef.current.getBoundingClientRect(),page,unit:Number(popupRef.current.dataset.popupUnit || 1)};
     rootRef.current?.setAttribute('data-highlight-note-interacting','true');
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -367,6 +443,7 @@ export function HighlightNoteOverlay({ anchorId, bottomAnchorId, side, popupScal
       if(current && layoutRef.current){const page=highlightPopupDropPage(rect,current,pages);
         layoutRef.current={...layoutRef.current,pageNumber:page.pageNumber,x:(rect.left-page.left)/page.width*100,y:(rect.top-page.top)/page.height*100};
       }
+      if(focused.current && layoutRef.current)focused.current={x:layoutRef.current.x/100,y:layoutRef.current.y/100};
       stable.current=null;settleRef.current=true;positionRef.current?.();if(actualLayout.current){layoutRef.current=actualLayout.current;onLayoutChange?.(actualLayout.current);}
     }
     if(cancel){layoutRef.current=layout;positionRef.current?.();}

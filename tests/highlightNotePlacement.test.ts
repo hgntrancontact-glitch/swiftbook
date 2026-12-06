@@ -4,6 +4,7 @@ import React,{act,useState} from 'react';
 import {JSDOM} from 'jsdom';
 import {HighlightOverlay} from '../src/components/HighlightOverlay';
 import {HIGHLIGHT_COLORS,type HighlightAnnotation,type HighlightColor} from '../src/types';
+import {overlaysOverlap} from '../src/utils/overlayPlacement';
 
 async function harness(){
  const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'}),descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0,pageTop=100;
@@ -50,7 +51,7 @@ test('noted Highlights open editable popup only; pins are independent, palette s
   await h.event(h.icon('b'),'mouseover');assert.equal(h.popup('a').style.visibility,'visible');assert.equal(h.popup('b').style.visibility,'visible');await h.click('b','Ghim hiển thị');
   await h.click('b','Đổi màu Highlight');assert.equal(h.popup('b').querySelector('[aria-label="Chỉnh sửa ghi chú"]'),null);
   await h.click('b','Đổi sang màu Hồng');assert.equal(h.model.color,'pink');assert.equal(h.model.notes.find(n=>n.id==='b')!.color,'pink');
-  await h.click('b','Đóng chọn màu');assert.equal((h.popup('b').querySelector('[aria-label="Đổi màu Highlight"] span') as HTMLElement).style.backgroundColor,'rgb(255, 45, 149)');
+  await h.click('b','Đóng chọn màu');assert.equal((h.popup('b').querySelector('[aria-label="Đổi màu Highlight"] .highlight-popup-color') as HTMLElement).style.backgroundColor,'rgb(255, 45, 149)');
   await h.click('b','Chỉnh sửa ghi chú');assert.ok(h.popup('b').querySelector('textarea'));assert.equal(h.doc.querySelector('.highlight-popup-toolbar'),null);
   // Save an existing draft through the popup; never resurrect the setup toolbar.
   await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');assert.ok(h.model.notes.find(n=>n.id==='b')!.noteInitialized);
@@ -85,10 +86,58 @@ test('popup edit exits on actions/outside and deletion requires an explicit note
   await h.event(h.doc.body,'pointerdown');assert.equal(h.popup('b').querySelector('textarea'),null);assert.equal(h.popup('b').style.visibility,'visible');
   const before=h.popup('b').getBoundingClientRect();
   await h.dbl('a');await h.click('a','Xoá Highlight');assert.equal(h.model.notes.length,3);assert.ok(h.popup('a').querySelector('[data-highlight-delete-confirm]'));
-  await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Xoá Highlight')!,'click');assert.equal(h.model.notes.length,2);
+  await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Xoá Highlight')!,'click');assert.equal(h.model.notes.length,3);
+  await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Xác nhận xoá Highlight')!,'click');assert.equal(h.model.notes.length,2);
   assert.equal(JSON.stringify(h.popup('b').getBoundingClientRect()),JSON.stringify(before),'removing a neighbour cannot resize/repack another popup');
   await h.click('b','Xoá Highlight');await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Xoá ghi chú')!,'click');
+  await h.event(h.doc.body,'pointerdown');assert.equal(h.popup('b').querySelector('[data-highlight-delete-confirm]'),null);assert.ok(h.model.notes.find(n=>n.id==='b')!.note);
+  await h.click('b','Xoá Highlight');await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Xoá ghi chú')!,'click');assert.ok(h.icon('b'));
+  await h.event([...h.popup('b').querySelectorAll('button')].find(e=>e.textContent==='Xác nhận xoá ghi chú')!,'click');
   assert.equal(h.model.notes.find(n=>n.id==='b')!.note,undefined);assert.equal(h.icon('b'),null);
   await h.dbl('b');assert.ok(h.doc.querySelector('.highlight-popup-toolbar'),'note removal restores first-time setup');
+ }finally{await h.dispose();}
+});
+
+test('the chevron inside the color swatch opens the same palette',async()=>{
+ const h=await harness();try{
+  await h.dbl('a');
+  const chevron=h.popup('a').querySelector('.highlight-popup-color .highlight-color-chevron');assert.ok(chevron);
+  await h.event(chevron,'click');assert.ok(h.popup('a').querySelector('[data-highlight-popup-palette]'));
+ }finally{await h.dispose();}
+});
+
+test('automatic edit and deletion remain open on mouse leave until an outside click',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const h=await harness();try{
+  await h.dbl('a');await h.click('a','Chỉnh sửa ghi chú');
+  await h.event(h.doc.body,'mousemove');await act(async()=>t.mock.timers.tick(1000));await h.flush();
+  assert.ok(h.popup('a').querySelector('textarea'));assert.equal(h.popup('a').style.visibility,'visible');
+  await h.click('a','Xoá Highlight');assert.ok(h.popup('a').querySelector('[data-highlight-delete-confirm]'));
+  await h.event(h.doc.body,'mousemove');await act(async()=>t.mock.timers.tick(1000));await h.flush();
+  assert.equal(h.popup('a').style.visibility,'visible');assert.ok(h.popup('a').querySelector('[data-highlight-delete-confirm]'));
+  await h.event(h.doc.body,'pointerdown');assert.equal(h.popup('a').querySelector('[data-highlight-delete-confirm]'),null);
+  assert.equal(h.model.notes.length,3);
+ }finally{await h.dispose();}
+});
+
+test('manual popup drops may cover Highlight ink, avoid icons, and Reset restores automatic avoidance',async()=>{
+ const h=await harness();try{
+  const proto=h.dom.window.HTMLElement.prototype;
+  proto.setPointerCapture=()=>{};proto.hasPointerCapture=()=>false;
+  const pointer=async(target:Element,type:string,x:number,y:number)=>{
+   const e=new h.dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0});Object.defineProperty(e,'pointerId',{value:1});
+   await act(async()=>target.dispatchEvent(e));await h.flush();
+  };
+  await h.dbl('b');await h.click('b','Ghim hiển thị');
+  const ink=h.doc.getElementById('hl-b-rect-0')!.getBoundingClientRect(),before=h.popup('b').getBoundingClientRect();
+  const header=h.popup('b').querySelector('[data-highlight-note-header]')!;
+  await pointer(header,'pointerdown',before.left+30,before.top+10);
+  await pointer(h.popup('b'),'pointermove',ink.left+50,ink.top+10);
+  await pointer(h.popup('b'),'pointerup',ink.left+50,ink.top+10);
+  assert.equal(h.popup('b').dataset.popupManual,'true');assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),ink),true);
+  assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),h.icon('b').getBoundingClientRect()),false);
+  await h.click('b','Đặt lại vị trí popup');
+  assert.equal(h.popup('b').dataset.popupManual,'false');assert.equal(h.model.notes.find(n=>n.id==='b')!.notePopupLayout,undefined);
+  assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),ink),false);
  }finally{await h.dispose();}
 });

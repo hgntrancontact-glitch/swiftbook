@@ -1,0 +1,36 @@
+/** Scroll containers have a zero intrinsic flex basis. Their bounding rectangle
+ * alone is not the natural panel height. Measure chrome and actual content. */
+export function measureAnnotationPanel(panel:HTMLElement,body:HTMLElement|null,scale=1) {
+  const rect=panel.getBoundingClientRect();
+  const area=body?.closest<HTMLElement>('[data-annotation-scroll-area]');
+  const chrome=Math.max(0,rect.height-(area?.getBoundingClientRect().height || 0));
+  const content=body?Math.max(body.scrollHeight,body.getBoundingClientRect().height/scale)*scale:0;
+  return {height:Math.max(rect.height,chrome+content),chrome,content};
+}
+
+export type AnchoredPanel={dx:number;dy:number;width:number;height:number;unit:number;pageWidth:number;iconWidth:number;iconHeight:number};
+/** Project attachment edges, rather than a popup's old top-left corner. Gaps
+ * follow page geometry while text/UI size follows its gentler zoom curve. */
+export function projectAnnotationPanel(previous:AnchoredPanel,icon:{left:number;top:number;width:number;height:number},size:{width:number;height:number},pageWidth:number) {
+  const ratio=pageWidth/Math.max(1,previous.pageWidth),u=previous.unit*ratio;
+  const left=previous.dx+previous.width<=0?icon.left+(previous.dx+previous.width)*u-size.width:
+    previous.dx>=previous.iconWidth?icon.left+icon.width+(previous.dx-previous.iconWidth)*u:
+    icon.left+icon.width+(previous.dx+previous.width-previous.iconWidth)*u-size.width;
+  const top=previous.dy+previous.height<=0?icon.top+(previous.dy+previous.height)*u-size.height:
+    previous.dy>=previous.iconHeight?icon.top+icon.height+(previous.dy-previous.iconHeight)*u:icon.top+previous.dy*u;
+  return {left,top};
+}
+
+/** Measure a compact preview with wrapped controls without changing its live
+ * reading pose. Each width carries its own minimum readable height. */
+export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:number,desiredHeight:number,pageHeight:number) {
+  const preview=popup.firstElementChild as HTMLElement|null,card=preview?.firstElementChild as HTMLElement|null;
+  const nodes=[popup,preview,card].filter((e):e is HTMLElement=>!!e),styles=nodes.map(e=>e.style.cssText),compact=popup.dataset.popupCompact;
+  try{
+    popup.dataset.popupCompact=String(width/unit<200);
+    for(const e of nodes){e.style.width=`${width}px`;e.style.height='';e.style.maxHeight='none';}
+    const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]'),m=measureAnnotationPanel(preview || popup,body);
+    const minimumHeight=Math.min(pageHeight,m.chrome+Math.min(body?.scrollHeight || 36*unit,36*unit));
+    return {left:0,top:0,width,height:Math.min(pageHeight,Math.max(desiredHeight,minimumHeight)),minimumHeight};
+  }finally{nodes.forEach((e,i)=>{e.style.cssText=styles[i];});if(compact===undefined)delete popup.dataset.popupCompact;else popup.dataset.popupCompact=compact;}
+}

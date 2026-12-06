@@ -14,8 +14,8 @@ export class CanvasSelectIntent {
     const first=this.clicks[0];
     if(first && (time-first.time>1050 || Math.hypot(x-first.x,y-first.y)>24))this.clicks=[];
     this.clicks.push({x,y,time});
-    if(this.clicks.length<3)return false;
+    if(this.clicks.length<2)return false;
     this.reset();return true;
   }
 }
-export const supportsSelectIntent=(tool:ActiveTool)=>['pen','highlighter','smart_pen','smart_highlighter','box'].includes(tool) || (tool.startsWith('quick_') && tool!=='quick_eraser');
+export const supportsSelectIntent=(tool:ActiveTool)=>tool!=='select';

@@ -99,3 +99,86 @@ test('a panel beside its icon keeps the full content height when the adjacent sp
  const r=placeReadableHighlightPopup(icon,[{left:0,top:0,width:220,height:260}],bounds,[icon,ink],'above',1);
  assert.equal(r.height,260);assert.equal(overlaysOverlap(r,ink),false);assert.equal(overlaysOverlap(r,icon),false);
 });
+
+test('reading order constrains only panel starts; it never cuts the two-line content area',async()=>{
+ const {placeReadableHighlightPopup}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:0,top:0,width:600,height:600},a={left:420,top:80,width:20,height:20},b={...a,top:200};
+ const sizes=[{left:0,top:0,width:220,height:250}];
+ const first=placeReadableHighlightPopup(a,sizes,bounds,[a,b],'above',1,undefined,110,{min:0,max:140});
+ const second=placeReadableHighlightPopup(b,sizes,bounds,[a,b,first],'above',1,undefined,110,{min:140,max:490});
+ assert.ok(first.top<second.top);assert.ok(first.height>=110 && second.height>=110);
+ assert.equal(overlaysOverlap(first,second),false);
+});
+
+test('a short popup fits the near corner between two badges instead of jumping below the next Highlight',async()=>{
+ const {placeReadableHighlightPopup}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:336,top:366,width:768,height:430},icon={left:601.89,top:353.61,width:18.23,height:18.23};
+ const obstacles=[icon,{left:447.83,top:367.81,width:162.95,height:21.55},{left:447.83,top:433.33,width:349.42,height:48.48},{left:788.39,top:419.11,width:18.23,height:18.23}];
+ const r=placeReadableHighlightPopup(icon,[{left:0,top:0,width:238,height:54},{left:0,top:0,width:164,height:54}],bounds,obstacles,'above',.745,undefined,54);
+ for(const o of obstacles)assert.equal(overlaysOverlap(r,o),false);
+ assert.ok(r.top<400 && r.left<650,JSON.stringify(r));assert.equal(r.height,54);
+});
+
+test('two readable previews cooperate when fixing the first frame leaves no space for the second',async()=>{
+ const {fitHighlightPair}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:0,top:0,width:300,height:210},ia={left:260,top:10,width:20,height:20},ib={...ia,top:90};
+ const a={left:30,top:80,width:220,height:70},b={left:30,top:120,width:220,height:80};
+ const pair=fitHighlightPair({icon:ia,rect:a,sizes:[a],unit:1,minimum:70},{icon:ib,rect:b,sizes:[b],unit:1,minimum:80},bounds,[ia,ib],true);
+ assert.ok(pair);assert.ok(pair.a.top<pair.b.top);assert.ok(pair.a.height>=70 && pair.b.height>=80);
+ assert.equal(overlaysOverlap(pair.a,pair.b),false);
+ for(const r of [pair.a,pair.b]){assert.ok(r.top>=0 && r.top+r.height<=210);assert.equal(overlaysOverlap(r,ia),false);assert.equal(overlaysOverlap(r,ib),false);}
+});
+
+test('a narrow shared layout keeps the wrapped header minimum rather than clipping its controls',async()=>{
+ const {fitHighlightPair}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:0,top:0,width:267.5,height:147};
+ const ia={left:74.5,top:-17.5,width:18.23,height:18.23},ib={left:152,top:7,width:18.23,height:18.23};
+ const ink=[{left:37.6,top:-3.3,width:46,height:8.9},{left:37.1,top:21.5,width:124,height:17.2}];
+ const a={left:93.5,top:43,width:164,height:54},b={left:0,top:79,width:164,height:68};
+ const pair=fitHighlightPair({icon:ia,rect:a,sizes:[a,{left:0,top:0,width:90,height:80,minimumHeight:80}],unit:.745,minimum:54},
+  {icon:ib,rect:b,sizes:[b],unit:.745,minimum:68},bounds,[ia,ib,...ink],true);
+ assert.ok(pair);assert.equal(overlaysOverlap(pair.a,pair.b),false);assert.equal(pair.a.width,90);assert.ok(pair.a.height>=80 && pair.b.height>=68);
+ for(const r of [pair.a,pair.b])for(const obstacle of [ia,ib,...ink])assert.equal(overlaysOverlap(r,obstacle),false);
+});
+
+test('readable placement never selects the 128px fallback below a measured header plus two lines',async()=>{
+ const {placeReadableHighlightPopup}=await import('../src/utils/highlightPopupPlacement');
+ for(const unit of [.6,.846,1,1.5]){
+  const scale=(r:{left:number;top:number;width:number;height:number})=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v*unit])) as typeof r;
+  const r=placeReadableHighlightPopup(scale({left:260,top:10,width:20,height:20}),
+   [scale({left:0,top:0,width:220,height:200})],scale({left:0,top:0,width:300,height:300}),
+   [scale({left:0,top:140,width:300,height:160})],'above',unit,undefined,170*unit);
+  assert.ok(r.height>=170*unit,JSON.stringify(r));assert.ok(r.top+r.height<=300*unit);
+ }
+});
+
+test('each width retains its own wrapped-header minimum during single and paired placement',async()=>{
+ const {placeReadableHighlightPopup,fitHighlightPair}=await import('../src/utils/highlightPopupPlacement');
+ const bounds={left:0,top:0,width:600,height:650},ia={left:550,top:10,width:20,height:20},ib={...ia,top:340};
+ const sizes=[{left:0,top:0,width:120,height:90,minimumHeight:175}];
+ const r=placeReadableHighlightPopup(ia,sizes,bounds,[ia,ib],'above',1,undefined,70);
+ assert.ok(r.height>=175);
+ const pair=fitHighlightPair({icon:ia,rect:{...r,top:50},sizes,unit:1,minimum:70},
+  {icon:ib,rect:{...r,top:370},sizes,unit:1,minimum:70},bounds,[ia,ib],true);
+ assert.ok(pair);assert.ok(pair.a.height>=175 && pair.b.height>=175);
+ assert.equal(overlaysOverlap(pair.a,pair.b),false);assert.ok(pair.a.top<pair.b.top);
+});
+
+test('two previews keep owner proximity and reading order through gradual zoom-out and back',async()=>{
+ const {fitHighlightPair}=await import('../src/utils/highlightPopupPlacement');
+ const gap=(r:typeof page,i:typeof page)=>Math.hypot(Math.max(r.left-i.left-i.width,i.left-r.left-r.width,0),Math.max(r.top-i.top-i.height,i.top-r.top-r.height,0));
+ for(const z of [1,.9,.8,.7,.6,.5,.4,.35,.4,.5,.6,.7,.8,.9,1,1.5,2,1]){
+  const unit=.846*Math.max(.7,z**.4),bounds={left:100,top:100,width:600*z,height:800*z};
+  const ia={left:100+480*z,top:100+80*z,width:23*unit,height:23*unit},ib={...ia,top:100+200*z};
+  const sizes=[220,190,160,120].map(w=>({left:0,top:0,width:w*unit,height:100*unit,minimumHeight:80*unit}));
+  const a={left:ia.left+ia.width-sizes[0].width,top:ia.top-106*unit,width:sizes[0].width,height:100*unit};
+  const b={...a,top:ib.top+ib.height+6*unit};
+  const pair=fitHighlightPair({icon:ia,rect:a,sizes,unit,minimum:80*unit},{icon:ib,rect:b,sizes,unit,minimum:80*unit},bounds,[ia,ib],true);
+  assert.ok(pair,`zoom ${z}`);assert.ok(pair.a.top<pair.b.top);assert.equal(overlaysOverlap(pair.a,pair.b),false);
+  for(const [r,i] of [[pair.a,ia],[pair.b,ib]]){
+   assert.ok(gap(r,i)<=80*unit,`zoom ${z}: ${JSON.stringify(r)}`);
+   assert.ok(r.left>=bounds.left && r.top>=bounds.top && r.left+r.width<=bounds.left+bounds.width+.01 && r.top+r.height<=bounds.top+bounds.height+.01);
+   for(const icon of [ia,ib])assert.equal(overlaysOverlap(r,icon),false);
+  }
+ }
+});

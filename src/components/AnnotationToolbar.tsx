@@ -1,4 +1,5 @@
-import {highlightRows,placeHighlightToolbar,placeReadableHighlightPopup} from '../utils/highlightPopupPlacement';
+import {measureAnnotationPanel} from '../utils/annotationPanelSize';
+import {highlightRows,placeHighlightToolbar} from '../utils/highlightPopupPlacement';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
@@ -25,7 +26,7 @@ interface AnnotationToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
 export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
   ({ anchorId, anchorIds, scopeId, preserveAnchorGap = false, preferredAbove = true, aboveSelection = false, align = 'center', fitAnchorEdges = false, constrainToPage = false, scaleWithPage = false, uiScale = 1, offsetX = 0, children, className, style, ...props }, forwardedRef) => {
     const toolbarRef = useRef<HTMLDivElement | null>(null);
-    const highlightPlacement=useRef<{id:string;dx:number;dy:number;width:number}|null>(null);
+    const highlightPlacement=useRef<{id:string;dx:number;dy:number}|null>(null);
     const [portalTarget,setPortalTarget]=useState<HTMLElement|null>(null);
     const isHighlight=!!(props as Record<string,unknown>)['data-highlight-toolbar'];
     useLayoutEffect(()=>{
@@ -67,28 +68,40 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           toolbar.style.transform='';toolbar.style.zoom=String(scale);
           toolbar.style.display='flex';toolbar.style.flexDirection='column';toolbar.style.flexWrap='nowrap';
           const prior=highlightPlacement.current?.id===highlightId?highlightPlacement.current:null;
-          toolbar.style.width=`${prior?.width || 300}px`;toolbar.style.maxWidth=`${limits.width/scale}px`;
-          toolbar.style.height='';toolbar.style.maxHeight='none';toolbar.style.overflow='hidden';
-          const content=toolbar.querySelector<HTMLElement>('[data-highlight-toolbar-body]');
-          if(content){content.style.maxHeight='none';content.style.flex='0 1 auto';}
-          let size=toolbar.getBoundingClientRect();
-          const gap=10*scale,available=paper.bottom-4-last.top-last.height-gap;
-          if(size.height>available){
-            toolbar.style.width=`${Math.min(420,limits.width/scale)}px`;
-            size=toolbar.getBoundingClientRect();
-          }
+          const body=toolbar.querySelector<HTMLElement>('[data-highlight-toolbar-body] [data-annotation-scroll-body]');
+          const editing=!!toolbar.querySelector('textarea');toolbar.dataset.popupTransient=String(editing);
+          const measure=(logicalWidth:number)=>{
+            toolbar.style.width=`${logicalWidth}px`;toolbar.style.maxWidth=`${limits.width/scale}px`;
+            toolbar.style.height='';toolbar.style.maxHeight='none';toolbar.style.overflow='hidden';
+            const editor=toolbar.querySelector('textarea');
+            if(editor){editor.style.height='0px';editor.style.height=`${Math.max(80,editor.scrollHeight)}px`;}
+            return measureAnnotationPanel(toolbar,body,scale);
+          };
+          let logicalWidth=Math.min(300,limits.width/scale),natural=measure(logicalWidth);
+          if(editing || natural.height>320*scale){logicalWidth=Math.min(420,limits.width/scale);natural=measure(logicalWidth);}
+          const minimum=Math.min(limits.height,natural.chrome+Math.min(natural.content,36*scale));
+          const desired={width:logicalWidth*scale,height:Math.min(Math.max(minimum,natural.height),360*scale,limits.height)};
+          const gap=10*scale;
           const obstacles=icon?[icon.getBoundingClientRect()]:[];
           for(const panel of document.querySelectorAll<HTMLElement>('[data-highlight-note-popup-frame],[data-highlight-toolbar],[data-highlight-height]')){
-            if(panel===toolbar || anchors.includes(panel))continue;
+            if(panel===toolbar || anchors.includes(panel) || panel.dataset.popupTransient==='true')continue;
             if(panel.hasAttribute('data-highlight-note-popup-frame') && panel.closest<HTMLElement>('[data-highlight-note-open]')?.dataset.highlightNoteOpen!=='true')continue;
             const r=panel.getBoundingClientRect();if(r.right>limits.left && r.left<limits.left+limits.width && r.bottom>limits.top && r.top<limits.top+limits.height)obstacles.push(r);
           }
-          const desired={width:size.width,height:Math.min(size.height,420*scale,available>=84*scale?available:limits.height)};
-          const preferred=prior?{left:last.left+prior.dx*scale,top:last.top+last.height+prior.dy*scale}:undefined;
-          const placed=preferred?placeReadableHighlightPopup(last,[{left:0,top:0,...desired}],limits,[...rects,...obstacles],'below',scale,preferred):placeHighlightToolbar(rects,desired,limits,obstacles,gap);
-          highlightPlacement.current={id:highlightId,dx:(placed.left-last.left)/scale,dy:(placed.top-last.top-last.height)/scale,width:placed.width/scale};
-          toolbar.style.width=`${placed.width/scale}px`;
-          toolbar.style.maxHeight=`${placed.height/scale}px`;
+          let placed;
+          if(prior){
+            const left=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,last.left+prior.dx*scale));
+            let top=last.top+last.height+prior.dy*scale;
+            top=Math.max(limits.top,Math.min(limits.top+limits.height-minimum,top));
+            placed={left,top,width:desired.width,height:Math.min(desired.height,limits.top+limits.height-top)};
+          }else{
+            placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap,minimum);
+            // A placement may reduce the body, but cannot remove its controls.
+            if(placed.height<minimum)placed={...placed,height:minimum,top:Math.max(limits.top,Math.min(placed.top,limits.top+limits.height-minimum))};
+            highlightPlacement.current={id:highlightId,dx:(placed.left-last.left)/scale,dy:(placed.top-last.top-last.height)/scale};
+          }
+          toolbar.style.width=`${logicalWidth}px`;
+          toolbar.style.height=`${placed.height/scale}px`;toolbar.style.maxHeight=`${limits.height/scale}px`;
           const x=placed.left,y=placed.top;
           const origin=toolbar.closest<HTMLElement>('[data-pdf-page-slot]')?.getBoundingClientRect();
           toolbar.style.left=`${snapUiPixel(x-(origin?.left || 0),(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y-(origin?.top || 0),(window.devicePixelRatio || 1))/scale}px`;
@@ -138,6 +151,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       };
       const schedule = () => { if (!frame) frame = requestAnimationFrame(position); };
       const update = schedule;
+      toolbar.addEventListener('input',update);
       const viewport = anchor.closest<HTMLElement>('.pdf-viewport-container');
       const wheel = (event: WheelEvent) => { if (viewport) routeAnnotationWheel(event, viewport, toolbar,isHighlight); };
       if (preserveAnchorGap) toolbar.addEventListener('wheel', wheel, { passive: false });
@@ -164,6 +178,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
       return () => {
         cancelAnimationFrame(frame);
         toolbar.removeEventListener('wheel', wheel);
+        toolbar.removeEventListener('input',update);
         viewport?.removeEventListener('pdf-zoom-end', position);
         viewport?.removeEventListener('pdf-zoom-frame', position);
         viewport?.removeEventListener('pdf-viewport-pan', update);

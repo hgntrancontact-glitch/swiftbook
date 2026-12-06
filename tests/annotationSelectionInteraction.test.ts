@@ -19,7 +19,7 @@ async function harness(initialTool:ActiveTool='select',minimized=false) {
   }
   const css=readFileSync(new URL('../src/index.css',import.meta.url),'utf8'),style=dom.window.document.createElement('style');
   style.textContent=css.slice(css.indexOf('/* The redesigned drawing panels'));dom.window.document.head.appendChild(style);
-  const model:{tool:ActiveTool;doc:WorkspaceDoc;ctx:NonNullable<ReturnType<typeof useQuickShapes>>;undo:()=>void}={} as any;
+  const model:{tool:ActiveTool;doc:WorkspaceDoc;ctx:NonNullable<ReturnType<typeof useQuickShapes>>;undo:()=>void;createNote:()=>void}={} as any;
   dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
     const id=this.getAttribute('data-annotation-id'),entry=id?annotationEntries({...model.doc,drawings:[...model.doc.drawings,...model.ctx.temporary,...model.ctx.previewShapes]}).find(({item})=>item.id===id):null;
     let left=0,top=0,width=1000,height=800;
@@ -34,6 +34,7 @@ async function harness(initialTool:ActiveTool='select',minimized=false) {
   function App() {
     const [tool,setTool]=useState<ActiveTool>(initialTool);model.tool=tool;
     const [doc,setDoc]=useState<WorkspaceDoc>({...fixture(),textNotes:fixture().textNotes.map(n=>minimized?{...n,isMinimized:true}:n),id:'doc',fileId:'doc',selectedIds:[],pastStates:[],futureStates:[],isHidden:false} as WorkspaceDoc);
+    model.createNote=()=>setDoc(old=>({...old,textNotes:[...old.textNotes,{...old.textNotes[0],id:'new-note'}]}));
     const ctx=useQuickShapes()!;model.doc=doc;model.ctx=ctx;model.undo=()=>setDoc(old=>({...old,...old.pastStates.at(-1),pastStates:old.pastStates.slice(0,-1)}));
     return React.createElement(React.Fragment,null,
       React.createElement('div',{'data-workspace-doc':'doc'},React.createElement('div',{'data-page-container':'true'},
@@ -308,7 +309,7 @@ test('the empty area of a copied group moves its copies and keeps selection/hist
 });
 
 
-test('three empty taps enter Select through the shared canvas controller; drags and Note editors do not',async t=>{
+test('two empty taps enter Select through the shared canvas controller; drags and Note editors do not',async t=>{
  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
  const h=await harness('quick_line');try{
   const empty=h.doc.querySelector('[data-empty-canvas]')!;
@@ -317,7 +318,25 @@ test('three empty taps enter Select through the shared canvas controller; drags 
   const note=h.element('n').querySelector('textarea');
   if(note)for(let i=0;i<3;i++){await h.pointer(note,'pointerdown');await h.pointer(note,'pointerup');}
   assert.equal(h.model.tool,'quick_line');
-  for(let i=0;i<3;i++){await h.pointer(empty,'pointerdown',700,400);await h.pointer(h.dom.window,'pointerup',700,400);}
+  for(let i=0;i<2;i++){await h.pointer(empty,'pointerdown',700,400);await h.pointer(h.dom.window,'pointerup',700,400);}
   await act(async()=>t.mock.timers.tick(5));assert.equal(h.model.tool,'select');assert.equal(h.model.doc.boxes.length,1);
+ }finally{await h.dispose();}
+});
+
+
+test('two taps work on existing drawing dots and every tool, including both erasers; real Note creation resets intent',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.now()});
+ for(const tool of ['pen','highlighter','smart_pen','smart_highlighter','box','quick_arrow','quick_line','quick_rectangle','quick_arrow_temporary','quick_line_temporary','quick_rectangle_temporary','eraser','quick_eraser','text','sticky'] as const){
+  const h=await harness(tool);try{
+   const target=tool==='pen'?h.element('d'):h.doc.querySelector('[data-empty-canvas]')!;
+   for(let n=0;n<2;n++){await h.pointer(target,'pointerdown',700,400);await h.pointer(h.dom.window,'pointerup',700,400);await act(async()=>t.mock.timers.tick(1));}
+   assert.equal(h.model.tool,'select',tool);assert.equal(h.model.doc.drawings.length,2);
+  }finally{await h.dispose();}
+ }
+ const h=await harness('sticky');try{
+  const target=h.doc.querySelector('[data-empty-canvas]')!;
+  await h.pointer(target,'pointerdown');await act(async()=>h.model.createNote());await h.pointer(h.dom.window,'pointerup');await act(async()=>t.mock.timers.tick(1));
+  await h.pointer(target,'pointerdown');await h.pointer(h.dom.window,'pointerup');await act(async()=>t.mock.timers.tick(1));
+  assert.equal(h.model.tool,'sticky');assert.equal(h.model.doc.textNotes.length,2);
  }finally{await h.dispose();}
 });

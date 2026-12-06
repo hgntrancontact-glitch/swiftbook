@@ -8,8 +8,10 @@ export function AnnotationScrollArea({children,bodyProps,...props}:React.HTMLAtt
   const measure=()=>{const e=body.current;if(!e)return;const next={top:e.scrollTop,height:e.clientHeight,total:e.scrollHeight};setMetrics(old=>old.top===next.top && old.height===next.height && old.total===next.total?old:next);};
   useLayoutEffect(()=>{
     const e=body.current;if(!e)return;
-    const resize=new ResizeObserver(measure);resize.observe(e);if(e.firstElementChild)resize.observe(e.firstElementChild);
-    const mutation=new MutationObserver(measure);mutation.observe(e,{subtree:true,childList:true,characterData:true});
+    const resize=new ResizeObserver(measure);
+    const watch=()=>{resize.disconnect();resize.observe(e);for(const child of e.children){resize.observe(child);for(const editor of child.querySelectorAll('textarea'))resize.observe(editor);}};
+    const mutation=new MutationObserver(()=>{watch();measure();});mutation.observe(e,{subtree:true,childList:true,characterData:true});
+    watch();
     measure();return()=>{resize.disconnect();mutation.disconnect();};
   },[]);
   const overflow=metrics.total>metrics.height+1,max=Math.max(0,metrics.total-metrics.height);

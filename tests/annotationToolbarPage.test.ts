@@ -59,3 +59,47 @@ test('mounted Box toolbar measures its PDF page and repositions on box movement 
     for(const [key,descriptor] of descriptors){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete (globalThis as any)[key];}
   }
 });
+
+test('Highlight toolbar keeps its attachment and full controls through typing, repeated layouts, zoom and window resize',async()=>{
+ const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'});
+ const descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0,zoom=1,pageWidth=900,contentHeight=60;
+ const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,
+  MutationObserver:dom.window.MutationObserver,CSS:{escape:(id:string)=>id},IS_REACT_ACT_ENVIRONMENT:true,
+  ResizeObserver:class{observe(){}unobserve(){}disconnect(){}},requestAnimationFrame:(fn:FrameRequestCallback)=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:(id:number)=>frames.delete(id)};
+ for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
+ const rect=(left:number,top:number,width:number,height:number)=>({left,top,width,height,right:left+width,bottom:top+height,x:left,y:top,toJSON(){}});
+ const toolbar=()=>dom.window.document.querySelector<HTMLElement>('[data-highlight-toolbar]')!;
+ dom.window.HTMLElement.prototype.getBoundingClientRect=function(){
+  const t=toolbar(),s=Number(t?.style.zoom || 1),h=parseFloat(t?.style.height || '72')*s,w=parseFloat(t?.style.width || '300')*s;
+  if(this.hasAttribute('data-highlight-toolbar'))return rect(100+parseFloat(this.style.left || '0')*s,100+parseFloat(this.style.top || '0')*s,w,h);
+  if(this.hasAttribute('data-annotation-scroll-area') || this.hasAttribute('data-annotation-scroll-body'))return rect(0,0,w,Math.max(0,h-72*s));
+  if(this.id==='hl-anchor')return rect(100+pageWidth*.35,150,Math.min(220,pageWidth*.4),20);
+  return rect(100,100,pageWidth,1000);
+ };
+ Object.defineProperty(dom.window.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.tagName==='TEXTAREA' || this.hasAttribute('data-annotation-scroll-body')?contentHeight:0;}});
+ const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!);
+ const render=async(editing:boolean)=>act(async()=>root.render(React.createElement('div',{className:'pdf-viewport-container'},
+  React.createElement('div',{'data-user-zoom':zoom,'data-scale':zoom},React.createElement('div',{'data-pdf-page-slot':true},
+   React.createElement('div',{'data-page-container':'true',style:{width:pageWidth}},React.createElement('div',{id:'hl-anchor'}),
+    React.createElement(AnnotationToolbar,{anchorId:'hl-anchor','data-highlight-toolbar':'hl',scaleWithPage:true,uiScale:.94} as any,
+     React.createElement('div',{'data-highlight-toolbar-body':true},React.createElement('div',{'data-annotation-scroll-area':true},React.createElement('div',{'data-annotation-scroll-body':true},editing?React.createElement('textarea'):React.createElement('span',null,'Note')))),
+     React.createElement('div',{'data-highlight-toolbar-edit-actions':true},'Lưu / Hủy'))))))));
+ const flush=async()=>act(async()=>{for(let i=0;i<5;i++){await Promise.resolve();const jobs=[...frames.values()];frames.clear();jobs.forEach(fn=>fn(0));}});
+ const refresh=async()=>{dom.window.dispatchEvent(new dom.window.Event('resize'));await flush();};
+ try{
+  await render(false);await flush();const before=toolbar().getBoundingClientRect();
+  await render(true);await flush();assert.equal(toolbar().getBoundingClientRect().top,before.top);
+  for(const height of [120,500,900,500,120]){
+   contentHeight=height;await act(async()=>toolbar().querySelector('textarea')!.dispatchEvent(new dom.window.Event('input',{bubbles:true})));await flush();
+   const r=toolbar().getBoundingClientRect();assert.equal(r.top,before.top);assert.equal(toolbar().style.width,'420px');
+   assert.ok(r.height>=108*Number(toolbar().style.zoom));assert.ok(r.bottom<=1100);
+   assert.equal(toolbar().querySelector('textarea')!.style.height,`${height}px`);
+  }
+  const settled=JSON.stringify(toolbar().getBoundingClientRect());for(let i=0;i<15;i++)await refresh();assert.equal(JSON.stringify(toolbar().getBoundingClientRect()),settled);
+  for(const [nextZoom,width] of [[.5,450],[2,1200],[1,300],[1,900]]){
+   zoom=nextZoom;pageWidth=width;await render(true);await refresh();const r=toolbar().getBoundingClientRect();
+   assert.ok(r.left>=104 && r.right<=100+pageWidth-4+.01);assert.ok(r.top>=104 && r.bottom<=1096+.01);
+  }
+  assert.equal(toolbar().getBoundingClientRect().top,before.top);assert.equal(toolbar().style.width,'420px');
+ }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,d] of descriptors){if(d)Object.defineProperty(globalThis,key,d);else delete (globalThis as any)[key];}}
+});
