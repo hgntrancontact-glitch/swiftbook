@@ -25,6 +25,19 @@ test('panel height includes scroll content when the flex body has collapsed, at 
   assert.equal(measureAnnotationPanel(panel,body,scale).height,230*scale);
  }
 });
+
+test('temporarily measuring a long note cannot reset the reader scroll position',()=>{
+ const dom=new JSDOM('<div id="popup"><div><div><div data-annotation-scroll-area><div data-highlight-note-body></div></div></div></div></div>');
+ try{
+  const popup=dom.window.document.getElementById('popup')!,preview=popup.firstElementChild as HTMLElement,body=popup.querySelector<HTMLElement>('[data-highlight-note-body]')!,area=body.parentElement!;
+  body.scrollTop=240;body.scrollLeft=12;
+  preview.getBoundingClientRect=()=>{body.scrollTop=0;body.scrollLeft=0;return {height:50} as DOMRect;}; // browser clamps scroll when measurement expands the flex body
+  area.getBoundingClientRect=body.getBoundingClientRect=()=>({height:20}) as DOMRect;
+  Object.defineProperty(body,'scrollHeight',{value:1000});
+  compactAnnotationPanel(popup,300,1,undefined,900);
+  assert.equal(body.scrollTop,240);assert.equal(body.scrollLeft,12);
+ }finally{dom.window.close();}
+});
 test('zoom projects attachment edges continuously and reversibly while preserving UI dimensions',()=>{
  const before={dx:-200,dy:-126,width:224,height:120,unit:1,pageWidth:600,iconWidth:24,iconHeight:24};
  for(const z of [.56,.8,1,1.5,2]){

@@ -8,8 +8,8 @@ const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(M
  * projects that footprint; it never runs the placement search again. Above
  * reference size the UI grows gently inside its footprint, toward its icon.
  * Being a subset preserves page bounds and all collision guarantees. */
-export function projectHighlightPreview(rect:OverlayRect,icon:OverlayRect,paper:{left:number;top:number},viewScale:number,panelScale:number):OverlayRect {
- const scale=Math.min(viewScale,panelScale),width=rect.width*scale,height=rect.height*scale;
+export function projectHighlightPreview(rect:OverlayRect,icon:OverlayRect,paper:{left:number;top:number},viewScale:number,panelScale:number,size?:{width:number;height:number}):OverlayRect {
+ const scale=Math.min(viewScale,panelScale),width=size?.width ?? rect.width*scale,height=size?.height ?? rect.height*scale;
  const ax=clamp((icon.left+icon.width/2-rect.left)/Math.max(1,rect.width),0,1);
  const ay=clamp((icon.top+icon.height/2-rect.top)/Math.max(1,rect.height),0,1);
  return {left:paper.left+rect.left*viewScale+(rect.width*viewScale-width)*ax,
@@ -57,7 +57,7 @@ export function layoutHighlightPreviews(input:HighlightPreviewPlan[],page:Overla
     const attachmentGap=Math.abs((above?r.top+r.height:r.top)-edge);
     // A legal lateral slot beside the icon outranks a distant slot below a
     // different heading. Dock preference is secondary to owner proximity.
-    return {r,score:distance(r,panel.icon)/panel.unit*24+Math.min(attachmentGap/panel.unit,40)*.25+Math.max(0,1-r.width/ideal.width)*18+Math.max(0,1-r.height/ideal.height)*12+(offSide?4:0)};
+    return {r,score:distance(r,panel.icon)/panel.unit*8+Math.min(attachmentGap/panel.unit,40)*.25+Math.abs(1-r.width/ideal.width)*24+Math.max(0,1-r.height/ideal.height)*48+(offSide?4:0)};
    }).sort((a,b)=>a.score-b.score || a.r.top-b.r.top || a.r.left-b.r.left || b.r.width-a.r.width || b.r.height-a.r.height);
    // Keep alternatives for every width, rather than letting identical wide
    // poses crowd compact choices out of the search.

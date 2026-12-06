@@ -27,7 +27,7 @@ export interface HighlightAnnotation {
   notePopupScale?: number;
   /** Position within the popup's assigned page (Highlight ownership is unchanged).
    * Dimensions use popup UI units; icon offsets support older saved layouts. */
-  notePopupLayout?: {x:number;y:number;width:number;height:number;pageNumber?:number;pageWidth?:number;anchorMode?:'icon'|'page';anchorX?:number;anchorY?:number;automatic?:boolean;uiScale?:number;uiWidth?:number;userPlaced?:boolean;allowHighlightOverlap?:boolean};
+  notePopupLayout?: {x:number;y:number;width:number;height:number;pageNumber?:number;pageWidth?:number;anchorMode?:'icon'|'page';anchorX?:number;anchorY?:number;automatic?:boolean;uiScale?:number;uiWidth?:number;userPlaced?:boolean;allowHighlightOverlap?:boolean;attachment?:{x:number;y:number;ax:number;ay:number;ix:number;iy:number}};
   notePopupControlsOpen?: boolean;
   toolbarControlsOpen?: boolean;
   toolbarScale?: number;

@@ -23,8 +23,9 @@ export function projectAnnotationPanel(previous:AnchoredPanel,icon:{left:number;
 
 /** Measure a compact preview with wrapped controls without changing its live
  * reading pose. Each width carries its own minimum readable height. */
-export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:number,desiredHeight:number|undefined,pageHeight:number) {
+export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:number,desiredHeight:number|undefined,pageHeight:number,maxLines=5) {
   const preview=popup.firstElementChild as HTMLElement|null,card=preview?.firstElementChild as HTMLElement|null;
+  const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]'),scrollTop=body?.scrollTop || 0,scrollLeft=body?.scrollLeft || 0;
   const nodes=[popup,preview,card].filter((e):e is HTMLElement=>!!e),styles=nodes.map(e=>e.style.cssText),zooms=nodes.map(e=>e.style.zoom),compact=popup.dataset.popupCompact,scrollable=popup.dataset.scrollable;
   try{
     preview?.style.setProperty('--highlight-ui-scale',String(unit));
@@ -32,8 +33,8 @@ export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:numbe
     popup.dataset.popupCompact=String(width/unit<200);
     popup.dataset.scrollable='true';
     for(const e of nodes){e.style.zoom='1';e.style.width=`${width}px`;e.style.height='';e.style.maxHeight='none';}
-    const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]'),m=measureAnnotationPanel(preview || popup,body);
+    const m=measureAnnotationPanel(preview || popup,body);
     const minimumHeight=Math.min(pageHeight,m.chrome+Math.min(m.content || 36*unit,36*unit));
-    return {left:0,top:0,width,height:Math.min(pageHeight,Math.max(desiredHeight ?? (m.chrome+Math.min(m.content,54*unit)),minimumHeight)),minimumHeight};
-  }finally{nodes.forEach((e,i)=>{e.style.cssText=styles[i];e.style.zoom=zooms[i] || '';});if(compact===undefined)delete popup.dataset.popupCompact;else popup.dataset.popupCompact=compact;if(scrollable===undefined)delete popup.dataset.scrollable;else popup.dataset.scrollable=scrollable;}
+    return {left:0,top:0,width,height:Math.min(pageHeight,Math.max(desiredHeight ?? (m.chrome+Math.min(m.content,18*maxLines*unit)),minimumHeight)),minimumHeight,contentHeight:m.content,chromeHeight:m.chrome};
+  }finally{nodes.forEach((e,i)=>{e.style.cssText=styles[i];e.style.zoom=zooms[i] || '';});if(compact===undefined)delete popup.dataset.popupCompact;else popup.dataset.popupCompact=compact;if(scrollable===undefined)delete popup.dataset.scrollable;else popup.dataset.scrollable=scrollable;if(body){body.scrollTop=scrollTop;body.scrollLeft=scrollLeft;}}
 }

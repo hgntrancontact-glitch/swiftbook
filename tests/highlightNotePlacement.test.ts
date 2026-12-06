@@ -9,7 +9,7 @@ import {HIGHLIGHT_NOTE_SIZE,noteUiZoom} from '../src/utils/annotationUi';
 import {readFileSync} from 'node:fs';
 
 async function harness(dense=false,initial:Record<string,Partial<HighlightAnnotation>>={}){
- const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'}),descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0,pageTop=100,pageWidth=800;
+ const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost'}),descriptors=new Map<string,PropertyDescriptor|undefined>(),frames=new Map<number,FrameRequestCallback>();let serial=0,pageTop=100,pageWidth=800,pageAspect=1.25;
  const globals={window:dom.window,document:dom.window.document,Node:dom.window.Node,Element:dom.window.Element,HTMLElement:dom.window.HTMLElement,Event:dom.window.Event,CustomEvent:dom.window.CustomEvent,MutationObserver:dom.window.MutationObserver,CSS:{escape:(s:string)=>s},getComputedStyle:dom.window.getComputedStyle,IS_REACT_ACT_ENVIRONMENT:true,
   ResizeObserver:class{observe(){}disconnect(){}},requestAnimationFrame:(fn:FrameRequestCallback)=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:(id:number)=>frames.delete(id)};
  for(const [key,value] of Object.entries(globals)){descriptors.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});}
@@ -33,9 +33,9 @@ async function harness(dense=false,initial:Record<string,Partial<HighlightAnnota
   if(e.hasAttribute('data-highlight-note-popup-frame'))return rect(100+parseFloat(e.style.left || '0'),pageTop+parseFloat(e.style.top || '0'),parseFloat(e.style.width || '200'),parseFloat(e.style.height || '100'));
   if(e.hasAttribute('data-highlight-note-preview')){const m=metrics(e);return rect(0,0,m.width,m.height);}
   if(e.hasAttribute('data-highlight-note-body') || e.hasAttribute('data-annotation-scroll-area')){const m=metrics(e);return rect(0,0,m.width,Math.max(0,m.height-m.chrome));}
-  if(e.hasAttribute('data-highlight-height')){const round=(n:number)=>Math.round(n*10)/10;return rect(round(100+parseFloat(e.style.left)*pageWidth/100),round(pageTop+parseFloat(e.style.top)*pageWidth/80),round(parseFloat(e.style.width)*pageWidth/100),round(parseFloat(e.style.height)*pageWidth/80));}
+  if(e.hasAttribute('data-highlight-height')){const round=(n:number)=>Math.round(n*10)/10;return rect(round(100+parseFloat(e.style.left)*pageWidth/100),round(pageTop+parseFloat(e.style.top)*pageWidth*pageAspect/100),round(parseFloat(e.style.width)*pageWidth/100),round(parseFloat(e.style.height)*pageWidth*pageAspect/100));}
   if(e.hasAttribute('data-highlight-toolbar'))return rect(100+parseFloat(e.style.left || '0'),pageTop+parseFloat(e.style.top || '0'),300,120);
-  return rect(100,pageTop,pageWidth,pageWidth*1.25);
+  return rect(100,pageTop,pageWidth,pageWidth*pageAspect);
  };
  const model:{notes:HighlightAnnotation[];color:HighlightColor}={} as any;
  const defaults:HighlightAnnotation[]=[
@@ -60,6 +60,7 @@ async function harness(dense=false,initial:Record<string,Partial<HighlightAnnota
  const dbl=async(id:string)=>event(doc.querySelector(`[data-highlight-height][data-annotation-id="${id}"]`)!,'dblclick',2);
  const viewport=doc.querySelector<HTMLElement>('.pdf-viewport-container')!,wrapper=doc.querySelector<HTMLElement>('[data-user-zoom]')!,page=doc.querySelector<HTMLElement>('[data-page-container]')!,slot=doc.querySelector<HTMLElement>('[data-pdf-page-slot]')!;
  return {dom,doc,model,popup,icon,click,dbl,event,flush,
+  format:async(width:number,height:number)=>{pageWidth=width;pageAspect=height/width;page.dataset.pdfReferenceWidth=String(width);page.dataset.pdfReferenceHeight=String(height);page.style.width=`${width}px`;slot.style.setProperty('--pdf-page-width',`${width}px`);await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-frame')));await flush();},
   startZoom:async()=>{viewport.dataset.zoomGesture='true';await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-start')));await flush();},
   liveZoom:async(width:number)=>{pageWidth=width;wrapper.style.setProperty('--pdf-live-zoom',String(width/(parseFloat(slot.style.getPropertyValue('--pdf-page-width')) || 800)));await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-frame')));await flush();},
   commitZoom:async(z:number)=>{page.style.width=`${pageWidth}px`;slot.style.setProperty('--pdf-page-width',`${pageWidth}px`);wrapper.dataset.userZoom=String(z);wrapper.style.removeProperty('--pdf-live-zoom');delete viewport.dataset.zoomGesture;await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-end')));await flush();await act(async()=>root.render(React.createElement(App)));await flush();},
@@ -135,6 +136,24 @@ test('the chevron beside the color swatch opens the same palette',async()=>{
  }finally{await h.dispose();}
 });
 
+test('the black note glyph stays centred in the same circular SVG at small zoom and fractional device densities',async()=>{
+ const h=await harness();try{
+  const {default:sharp}=await import('sharp');
+  for(const zoom of [.2,.3,.4,.5,.75,1,2,3]){
+   await h.zoom(zoom);const svg=h.icon('a').querySelector<SVGSVGElement>('[data-highlight-note-symbol]')!;assert.ok(svg,'disc and glyph need a shared coordinate frame');
+   for(const density of [.8,1,1.25,2]){
+    const size=Math.max(3,Math.round(h.icon('a').getBoundingClientRect().width*density)),clone=svg.cloneNode(true) as SVGSVGElement;
+    clone.removeAttribute('style');clone.setAttribute('xmlns','http://www.w3.org/2000/svg');clone.setAttribute('width',String(size));clone.setAttribute('height',String(size));clone.querySelector('.highlight-note-direction')?.remove();
+    const pixels=await sharp(Buffer.from(clone.outerHTML)).ensureAlpha().raw().toBuffer();
+    let x0=size,y0=size,x1=-1,y1=-1;
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){const i=(y*size+x)*4;if(pixels[i+3]>100 && pixels[i]<100 && pixels[i+1]<100 && pixels[i+2]<100){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}}
+    assert.ok(x1>=x0 && y1>=y0,'black glyph disappeared');
+    assert.ok(Math.abs((x0+x1+1)/2-size/2)<=.5 && Math.abs((y0+y1+1)/2-size/2)<=.5,`black glyph is off-centre at zoom ${zoom}, density ${density}`);
+   }
+  }
+ }finally{await h.dispose();}
+});
+
 test('long reading notes preserve the exact 100% arrangement and line layout when the page becomes smaller',async()=>{
  const long='Ghi chú dài cần giữ đúng bố trí và cuộn trong khung. '.repeat(40);
  const h=await harness(true,{a:{note:long},b:{note:long},c:{note:long,noteInitialized:true}});
@@ -172,14 +191,15 @@ test('live zoom, release commits and resizing at the same 151% preserve the same
    for(const [i,id] of ids.entries()){
     const r=rs[i],b=baseline[i],epsilon=.00001;
     assert.equal(h.popup(id).style.visibility,'visible',`${id} disappeared during zoom/release`);
-    // Zoom may reduce the UI inside its original PDF footprint, but never
-    // transfer that note to another side/heading or another note's footprint.
-    assert.ok(r.left>=100+(b.left-100)*z-epsilon && r.right<=100+(b.right-100)*z+epsilon,`${id} changed horizontal attachment at ${width}`);
-    assert.ok(r.top>=100+(b.top-100)*z-epsilon && r.bottom<=100+(b.bottom-100)*z+epsilon,`${id} changed vertical attachment at ${width}`);
+    const paper=h.doc.querySelector('[data-page-container]')!.getBoundingClientRect(),icon=h.icon(id).getBoundingClientRect();
+    assert.ok(r.left>=paper.left-epsilon && r.right<=paper.right+epsilon && r.top>=paper.top-epsilon && r.bottom<=paper.bottom+epsilon,`${id} left its page`);
+    assert.ok(r.width<=paper.width*.4+epsilon,`${id} exceeded the portrait width limit`);
     const card=h.popup(id).querySelector<HTMLElement>('[data-highlight-note-preview]')!;
-    assert.ok(Math.abs(r.width/Number(card.style.zoom)-b.width)<epsilon,'zoom rewrapped the reading content');
     const body=h.popup(id).querySelector<HTMLElement>('[data-highlight-note-body]')!,unit=Number(h.popup(id).dataset.popupUnit);
+    const gap=Math.hypot(Math.max(r.left-icon.right,icon.left-r.right,0),Math.max(r.top-icon.bottom,icon.top-r.bottom,0));
+    assert.ok(gap<=32*unit,`${id} detached at ${width}: gap ${gap/unit}`);
     assert.ok(body.clientHeight*Number(card.style.zoom)>=36*unit-epsilon,'lost the two-line reading area');
+    assert.ok(body.clientHeight*Number(card.style.zoom)<=90*unit+epsilon,'portrait note exceeded five visible lines');
     for(const ink of h.doc.querySelectorAll<HTMLElement>('[data-highlight-height]'))assert.equal(overlaysOverlap(r,ink.getBoundingClientRect()),false,`${id} covers a Highlight`);
     for(const other of ids)assert.equal(overlaysOverlap(r,h.icon(other).getBoundingClientRect()),false,`${id} covers ${other}'s icon`);
     for(let j=i+1;j<rs.length;j++)assert.equal(overlaysOverlap(r,rs[j]),false,'popups overlap');
@@ -230,7 +250,7 @@ test('legacy expanded poses do not reopen as oversized reading cards; edit size 
  try{
   await h.dbl('a');await h.click('a','Ghim hiển thị');
   const r=h.popup('a').getBoundingClientRect(),unit=Number(h.popup('a').dataset.popupUnit);
-  assert.equal(h.popup('a').dataset.popupManual,'false');assert.ok(r.width<=236*unit+.01 && r.height<=124*unit+.01);
+  assert.equal(h.popup('a').dataset.popupManual,'false');assert.ok(r.width<=800*.4+.01 && r.height<=160*unit+.01);
   assert.ok(h.popup('a').querySelector<HTMLElement>('[data-highlight-note-body]')!.scrollHeight>h.popup('a').querySelector<HTMLElement>('[data-highlight-note-body]')!.clientHeight);
   await h.click('a','Chỉnh sửa ghi chú');assert.ok(h.popup('a').getBoundingClientRect().width>r.width);
   await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');
@@ -249,7 +269,7 @@ test('a header click never grants overlap permission; dragging during editing pr
   await h.click('a','Chỉnh sửa ghi chú');const expanded=h.popup('a').getBoundingClientRect();
   await pointer(header,'pointerdown',expanded.left+25,expanded.top+8);await pointer(h.popup('a'),'pointermove',expanded.left+40,expanded.top+28);await pointer(h.popup('a'),'pointerup',expanded.left+40,expanded.top+28);
   await h.event([...h.popup('a').querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');
-  const after=h.popup('a').getBoundingClientRect();assert.equal(after.width,r.width);assert.equal(after.height,r.height);assert.equal(h.model.notes[0].notePopupLayout?.userPlaced,true);assert.equal(h.model.notes[0].notePopupLayout?.allowHighlightOverlap,true);
+  const after=h.popup('a').getBoundingClientRect();assert.ok(Math.abs(after.width-r.width)<1e-6);assert.ok(Math.abs(after.height-r.height)<1e-6);assert.equal(h.model.notes[0].notePopupLayout?.userPlaced,true);assert.equal(h.model.notes[0].notePopupLayout?.allowHighlightOverlap,true);
  }finally{await h.dispose();}
 });
 
@@ -308,12 +328,14 @@ test('manual popup drops may cover Highlight ink, avoid icons, and Reset restore
   await pointer(h.popup('b'),'pointerup',ink.left+50,ink.top+10);
   assert.equal(h.popup('b').dataset.popupManual,'true');assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),ink),true);
   assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),h.icon('b').getBoundingClientRect()),false);
-  const footprint=h.popup('b').getBoundingClientRect(),poses=new Map<number,string>();
+  const footprint=h.popup('b').getBoundingClientRect(),ownerIcon=h.icon('b').getBoundingClientRect(),poses=new Map<number,string>();
+  const initialGap=Math.hypot(Math.max(footprint.left-ownerIcon.right,ownerIcon.left-footprint.right,0),Math.max(footprint.top-ownerIcon.bottom,ownerIcon.top-footprint.bottom,0))/Number(h.popup('b').dataset.popupUnit);
   for(const width of [792,784,776,768,760,752,744,736,728,720,800,808,816,824,832,840,1208,800]){
    await h.startZoom();await h.liveZoom(width);
    const r=h.popup('b').getBoundingClientRect(),z=width/800;
-   assert.ok(r.left>=100+(footprint.left-100)*z-.001 && r.right<=100+(footprint.right-100)*z+.001,'dragged popup changed its PDF footprint');
-   assert.ok(r.top>=100+(footprint.top-100)*z-.001 && r.bottom<=100+(footprint.bottom-100)*z+.001,'dragged popup changed its PDF attachment');
+   const icon=h.icon('b').getBoundingClientRect(),unit=Number(h.popup('b').dataset.popupUnit);
+   const gap=Math.hypot(Math.max(r.left-icon.right,icon.left-r.right,0),Math.max(r.top-icon.bottom,icon.top-r.bottom,0));
+   assert.ok(gap/unit<=initialGap+1,'zoom increased the user-chosen distance from the owner');
    const value=JSON.stringify(r);await h.commitZoom(z);assert.equal(JSON.stringify(h.popup('b').getBoundingClientRect()),value,'dragged popup moved on release');
    const previous=poses.get(width);if(previous)assert.equal(value,previous);else poses.set(width,value);
   }
@@ -336,6 +358,155 @@ test('a manual pose saved at large zoom restores its actual drop position withou
    await h.commitZoom(width/800);assert.equal(JSON.stringify(h.popup('a').getBoundingClientRect()),before,'saved drop jumped at release');
   }
   assert.equal(JSON.stringify(h.popup('a').getBoundingClientRect()),JSON.stringify(r));
+ }finally{await h.dispose();}
+});
+
+test('legacy resize-only saves recover their owner dock instead of restoring the old mouse-up jump',async()=>{
+ const h=await harness(false,{a:{note:'Nội dung dài cần giữ gần icon. '.repeat(50),notePopupLayout:{x:70,y:50,width:300,height:112,pageWidth:950,anchorX:200,anchorY:300,userPlaced:true,allowHighlightOverlap:false}}});
+ try{
+  await h.dbl('a');await h.click('a','Ghim hiển thị');
+  for(const z of [1,2.17,2.24,3,.5,1]){
+   await h.zoom(z);const r=h.popup('a').getBoundingClientRect(),icon=h.icon('a').getBoundingClientRect(),u=Number(h.popup('a').dataset.popupUnit);
+   const gap=Math.hypot(Math.max(r.left-icon.right,icon.left-r.right,0),Math.max(r.top-icon.bottom,icon.top-r.bottom,0));
+   assert.ok(gap<12*u,`old resize-only save detached from its source at ${z}`);
+  }
+ }finally{await h.dispose();}
+});
+
+test('reading sizes use available paper: short notes fit completely, portrait long notes show five rows and landscape seven',async()=>{
+ for(const [width,height,rows,cap] of [[800,1000,5,.4],[1100,700,7,.3]]){
+  const long='Nội dung dài có thể đọc thêm và cuộn trong popup. '.repeat(100);
+  const h=await harness(false,{a:{note:undefined},b:{note:long,rects:[{x:30,y:30,width:20,height:2}]}});
+  try{
+   await h.format(width,height);await h.dbl('b');await h.click('b','Ghim hiển thị');
+   const popup=h.popup('b'),body=popup.querySelector<HTMLElement>('[data-highlight-note-body]')!;
+   for(const z of [.5,1,1.1,2.17,2.24,3,1]){
+    await h.zoom(z,width*z);const r=popup.getBoundingClientRect(),u=Number(popup.dataset.popupUnit),scale=Number(popup.querySelector<HTMLElement>('[data-highlight-note-preview]')!.style.zoom);
+    assert.ok(r.width>=width*z*.29 && r.width<=width*z*cap+.01,`reading width ${width} at ${z}: ${r.width/(width*z)}`);
+    assert.ok(Math.abs(body.clientHeight*scale-18*rows*u)<.01,`long note did not use ${rows} rows on ${width} at ${z}`);
+    assert.ok(body.scrollHeight>body.clientHeight);
+   }
+  }finally{await h.dispose();}
+  const short=await harness(false,{a:{note:undefined},b:{note:'Ghi chú ngắn',rects:[{x:30,y:30,width:20,height:2}]}});
+  try{
+   await short.format(width,height);await short.dbl('b');const body=short.popup('b').querySelector<HTMLElement>('[data-highlight-note-body]')!;
+   assert.ok(body.clientHeight>=body.scrollHeight-.01,'short note was truncated');
+   assert.ok(short.popup('b').getBoundingClientRect().width<width*.3,'short note needlessly uses the full long-note width');
+  }finally{await short.dispose();}
+ }
+});
+
+test('all four resize corners keep their opposite corner, dimensions on release, and owner attachment after zoom',async()=>{
+ for(const [width,height] of [[800,1000],[1100,700]]){
+  const h=await harness(false,{a:{note:undefined},b:{note:'Ghi chú để kiểm tra kéo giãn. '.repeat(50),rects:[{x:25,y:35,width:20,height:2}]}});
+  try{
+   h.dom.window.HTMLElement.prototype.setPointerCapture=()=>{};h.dom.window.HTMLElement.prototype.hasPointerCapture=()=>false;
+   const pointer=async(target:Element,type:string,x:number,y:number)=>{const e=new h.dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0});Object.defineProperty(e,'pointerId',{value:1});await act(async()=>target.dispatchEvent(e));await h.flush();};
+   const near=(a:number,b:number,message:string)=>assert.ok(Math.abs(a-b)<.00001,`${message}: ${a} vs ${b}`);
+   await h.format(width,height);await h.dbl('b');await h.click('b','Ghim hiển thị');
+   for(const zoom of [.5,1,2.17,3])for(const corner of [0,1,2,3]){
+    await h.zoom(zoom,width*zoom);await h.click('b','Đặt lại vị trí popup');
+    const start=h.popup('b').getBoundingClientRect(),handle=h.popup('b').querySelector(`[data-highlight-popup-resize="${corner}"]`)!;
+    const x=corner===0 || corner===3?start.left:start.right,y=corner<2?start.top:start.bottom;
+    const dx=corner===0 || corner===3?-45:45,dy=corner<2?-30:30;
+    await pointer(handle,'pointerdown',x,y);await pointer(handle,'pointermove',x+dx,y+dy);
+    const preview=h.popup('b').getBoundingClientRect();
+    near(corner===0 || corner===3?preview.right:preview.left,corner===0 || corner===3?start.right:start.left,'opposite x moved while resizing');
+    near(corner<2?preview.bottom:preview.top,corner<2?start.bottom:start.top,'opposite y moved while resizing');
+    await pointer(handle,'pointerup',x+dx,y+dy);const settled=h.popup('b').getBoundingClientRect();
+    for(const key of ['left','top','width','height'] as const)near(settled[key],preview[key],`mouse-up changed ${key}, corner ${corner} at ${zoom}`);
+    const text=h.popup('b').querySelector<HTMLElement>('[data-highlight-note-body]')!,textScale=Number(h.popup('b').querySelector<HTMLElement>('[data-highlight-note-preview]')!.style.zoom),textUnit=Number(h.popup('b').dataset.popupUnit);
+    assert.ok(text.clientHeight*textScale<=18*(height>width?5:7)*textUnit+.001,'manual reading exceeded its row limit');
+    await h.flush();for(const key of ['left','top','width','height'] as const)near(h.popup('b').getBoundingClientRect()[key],preview[key],`deferred layout changed ${key}`);
+    const icon=h.icon('b').getBoundingClientRect(),u=Number(h.popup('b').dataset.popupUnit);
+    const gap=(r:DOMRect,i:DOMRect)=>Math.hypot(Math.max(r.left-i.right,i.left-r.right,0),Math.max(r.top-i.bottom,i.top-r.bottom,0));
+    const baseGap=gap(settled,icon)/u;
+    await h.startZoom();await h.liveZoom(width*zoom*1.04);
+    assert.ok(gap(h.popup('b').getBoundingClientRect(),h.icon('b').getBoundingClientRect())/Number(h.popup('b').dataset.popupUnit)<=baseGap+.1,'resized popup detached at larger zoom');
+    const live=h.popup('b').getBoundingClientRect();await h.commitZoom(zoom*1.04);
+    for(const key of ['left','top','width','height'] as const)near(h.popup('b').getBoundingClientRect()[key],live[key],`release after zoom changed ${key}`);
+    for(const nextZoom of [.4,1,2.17,2.24,3]){
+     await h.zoom(nextZoom,width*nextZoom);const r=h.popup('b').getBoundingClientRect(),page=h.doc.querySelector('[data-page-container]')!.getBoundingClientRect();
+     assert.ok(r.left>=page.left-.001 && r.top>=page.top-.001 && r.right<=page.right+.001 && r.bottom<=page.bottom+.001,'resized frame exceeded its page');
+     for(const ink of h.doc.querySelectorAll<HTMLElement>('[data-highlight-height]'))assert.equal(overlaysOverlap(r,ink.getBoundingClientRect()),false,`resize-only frame covers ink at ${nextZoom}, ${width}x${height}, created ${zoom}, corner ${corner}: ${JSON.stringify({r,ink:ink.getBoundingClientRect(),layout:h.model.notes[1].notePopupLayout})}`);
+     for(const other of ['b'])assert.equal(overlaysOverlap(r,h.icon(other).getBoundingClientRect()),false,'resized frame covered its icon');
+    }
+   }
+  }finally{await h.dispose();}
+ }
+});
+
+test('three long pinned notes stay attached, readable and collision-free through high zoom reversals and browser resizing',async()=>{
+ for(const [width,height] of [[800,1000],[1100,700]]){
+  const long='Nội dung dài để kiểm tra popup ghim và khoảng cách tới icon. '.repeat(80);
+  const h=await harness(true,{a:{note:long},b:{note:long},c:{note:long,noteInitialized:true}});
+  try{
+   await h.format(width,height);for(const id of ['a','b','c']){await h.dbl(id);await h.click(id,'Ghim hiển thị');}
+   const snapshot=()=>['a','b','c'].map(id=>{const r=h.popup(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
+   const check=()=>{
+    const page=h.doc.querySelector('[data-page-container]')!.getBoundingClientRect(),rects=['a','b','c'].map(id=>h.popup(id).getBoundingClientRect());
+    assert.ok(rects[0].top<rects[1].top && rects[1].top<rects[2].top,'reading order changed');
+    for(const [i,id] of ['a','b','c'].entries()){
+     const r=rects[i],icon=h.icon(id).getBoundingClientRect(),u=Number(h.popup(id).dataset.popupUnit);
+     assert.ok(r.left>=page.left-.001 && r.top>=page.top-.001 && r.right<=page.right+.001 && r.bottom<=page.bottom+.001,`${id} exceeded its page`);
+     const gap=Math.hypot(Math.max(r.left-icon.right,icon.left-r.right,0),Math.max(r.top-icon.bottom,icon.top-r.bottom,0));
+     assert.ok(gap<=40*u,`${id} detached at page ${page.width}: ${gap/u}`);
+     for(const ink of h.doc.querySelectorAll<HTMLElement>('[data-highlight-height]'))assert.equal(overlaysOverlap(r,ink.getBoundingClientRect()),false,`${id} covers a Highlight at ${page.width}`);
+     for(const other of ['a','b','c'])assert.equal(overlaysOverlap(r,h.icon(other).getBoundingClientRect()),false,`${id} covers ${other}'s icon`);
+     for(let j=i+1;j<rects.length;j++)assert.equal(overlaysOverlap(r,rects[j]),false,'pinned popups overlap');
+    }
+   };
+   for(const z of [.4,.8,1,1.05,1.2,1.51,2,2.17,2.24,2.5,3,4,3,2.24,1]){
+    await h.startZoom();await h.liveZoom(width*z);check();const live=snapshot();await h.commitZoom(z);check();assert.deepEqual(snapshot(),live,'release moved a pinned popup');
+   }
+   for(const factor of [1.51,1.1,.9,.7,.5,.7,.9,1.1,1.51]){await h.resizePage(width*factor);check();const live=snapshot();await h.flush();assert.deepEqual(snapshot(),live);}
+  }finally{await h.dispose();}
+ }
+});
+
+test('resizing the middle of three pinned notes does not move any popup at release, and survives zooming back down',async()=>{
+ const long='Ghi chú kiểm tra khoảng trống và cuộn nội dung. '.repeat(80);
+ const h=await harness(true,{a:{note:long},b:{note:long},c:{note:long,noteInitialized:true}});
+ try{
+  h.dom.window.HTMLElement.prototype.setPointerCapture=()=>{};h.dom.window.HTMLElement.prototype.hasPointerCapture=()=>false;
+  const pointer=async(target:Element,type:string,x:number,y:number)=>{const e=new h.dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0});Object.defineProperty(e,'pointerId',{value:1});await act(async()=>target.dispatchEvent(e));await h.flush();};
+  for(const id of ['a','b','c']){await h.dbl(id);await h.click(id,'Ghim hiển thị');}await h.zoom(2.17);
+  const otherPose=()=>['a','c'].map(id=>{const r=h.popup(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
+  const pinned=otherPose(),r=h.popup('b').getBoundingClientRect(),handle=h.popup('b').querySelector('[data-highlight-popup-resize="2"]')!;
+  await pointer(handle,'pointerdown',r.right,r.bottom);await pointer(handle,'pointermove',r.right+120,r.bottom+70);
+  const preview=h.popup('b').getBoundingClientRect();await pointer(handle,'pointerup',r.right+120,r.bottom+70);
+  for(const key of ['left','top','width','height'] as const)assert.ok(Math.abs(h.popup('b').getBoundingClientRect()[key]-preview[key])<.00001,`resize moved ${key} at release`);
+  assert.deepEqual(otherPose(),pinned,'resizing one popup repacked pinned neighbours');
+  for(const z of [2.24,2.5,3,1,.5,1,2.17]){
+   await h.startZoom();await h.liveZoom(800*z);
+   const rects=['a','b','c'].map(id=>h.popup(id).getBoundingClientRect());
+   for(const [i,rect] of rects.entries()){
+    for(const ink of h.doc.querySelectorAll<HTMLElement>('[data-highlight-height]'))assert.equal(overlaysOverlap(rect,ink.getBoundingClientRect()),false,`resized/mixed notes cover ink at ${z}`);
+    for(const id of ['a','b','c'])assert.equal(overlaysOverlap(rect,h.icon(id).getBoundingClientRect()),false,`resized/mixed notes cover icon at ${z}`);
+    for(let j=i+1;j<rects.length;j++)assert.equal(overlaysOverlap(rect,rects[j]),false,`resized note overlaps a pin at ${z}`);
+   }
+   const live=rects.map(r=>[r.left,r.top,r.width,r.height]);await h.commitZoom(z);
+   for(const [i,id] of ['a','b','c'].entries())for(const [k,key] of ['left','top','width','height'].entries())assert.ok(Math.abs(h.popup(id).getBoundingClientRect()[key as 'left']-live[i][k])<.00001,'committing mixed popup layouts changed geometry');
+  }
+ }finally{await h.dispose();}
+});
+
+test('narrowing or shortening a popup keeps its wrapped header and at least two content rows',async()=>{
+ const long='Nội dung dài cần giữ ít nhất hai hàng khi thu hẹp. '.repeat(80);
+ const h=await harness(true,{a:{note:long},b:{note:long},c:{note:long,noteInitialized:true}});
+ try{
+  h.dom.window.HTMLElement.prototype.setPointerCapture=()=>{};h.dom.window.HTMLElement.prototype.hasPointerCapture=()=>false;
+  const pointer=async(target:Element,type:string,x:number,y:number)=>{const e=new h.dom.window.MouseEvent(type,{bubbles:true,clientX:x,clientY:y,button:0});Object.defineProperty(e,'pointerId',{value:1});await act(async()=>target.dispatchEvent(e));await h.flush();};
+  for(const id of ['a','b','c']){await h.dbl(id);await h.click(id,'Ghim hiển thị');}
+  for(const zoom of [.5,1,2.17])for(const corner of [0,1,2,3]){
+   await h.zoom(zoom);await h.click('b','Đặt lại vị trí popup');const r=h.popup('b').getBoundingClientRect(),handle=h.popup('b').querySelector(`[data-highlight-popup-resize="${corner}"]`)!;
+   const x=corner===0 || corner===3?r.left:r.right,y=corner<2?r.top:r.bottom;
+   const dx=(corner===0 || corner===3?1:-1)*r.width*.7,dy=(corner<2?1:-1)*r.height*.7;
+   await pointer(handle,'pointerdown',x,y);await pointer(handle,'pointermove',x+dx,y+dy);
+   const check=()=>{const popup=h.popup('b'),body=popup.querySelector<HTMLElement>('[data-highlight-note-body]')!,scale=Number(popup.querySelector<HTMLElement>('[data-highlight-note-preview]')!.style.zoom),u=Number(popup.dataset.popupUnit);assert.ok(body.clientHeight*scale>=36*u-.001,`lost two rows while narrowing at ${zoom}, corner ${corner}`);};
+   check();const preview=h.popup('b').getBoundingClientRect();await pointer(handle,'pointerup',x+dx,y+dy);check();
+   for(const key of ['left','top','width','height'] as const)assert.ok(Math.abs(h.popup('b').getBoundingClientRect()[key]-preview[key])<.00001,'narrowing changed geometry on release');
+  }
  }finally{await h.dispose();}
 });
 
