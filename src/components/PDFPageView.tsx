@@ -1329,6 +1329,8 @@ const PDFPageViewComponent: React.FC<PDFPageViewProps> = ({
         data-page-container="true"
         data-doc-id={fileId || ''}
         data-page-number={pageNumber}
+        data-pdf-reference-width={activeBaseDim.width}
+        data-pdf-reference-height={activeBaseDim.height}
         onContextMenu={handleContextMenu}
         onMouseUp={handleMouseUp}
         onClick={(e) => {

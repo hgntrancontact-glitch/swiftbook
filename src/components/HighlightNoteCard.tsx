@@ -35,7 +35,7 @@ export function HighlightNoteCard({highlight:hl,open,mode,onMode,onReset,onClose
   const iconStyle={width:'calc(12px * var(--highlight-ui-scale, 1))',height:'calc(12px * var(--highlight-ui-scale, 1))'};
   const button=(label:string,action:()=>void,icon:React.ReactNode,extra='')=><button type="button" aria-label={label} title={label} className={`highlight-note-action ${extra}`} onClick={e=>{e.stopPropagation();if(label!=='Chỉnh sửa ghi chú')finishEdit();setDeleteStage(null);action();}}>{icon}</button>;
   return <div ref={root} className="highlight-note-preview w-full pointer-events-auto font-['Inter',sans-serif] cursor-default"
-    data-highlight-note-preview={hl.id} data-preview-mode={mode} data-note-editing={editing || undefined} data-note-expanded={editing || deleteStage!==null || palette || undefined}
+    data-highlight-note-preview={hl.id} data-preview-mode={mode} data-note-editing={editing || undefined} data-note-expanded={editing || deleteStage!==null || undefined}
     style={{fontSize:'calc(12px * var(--highlight-ui-scale, 1))',maxHeight:'var(--highlight-popup-height)',display:'flex',flexDirection:'column',pointerEvents:mode==='transparent'?'none':'auto'}}
     onClickCapture={e=>{const button=(e.target as Element).closest('button');if(button && !button.closest('[data-highlight-edit-controls]') && button.getAttribute('aria-label')!=='Chỉnh sửa ghi chú')finishEdit();}}
     onMouseDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>
@@ -50,7 +50,7 @@ export function HighlightNoteCard({highlight:hl,open,mode,onMode,onReset,onClose
             {button('Đặt lại vị trí popup',onReset,<RotateCcw style={iconStyle}/>,'ml-auto')}
             {button('Xoá Highlight',()=>{setPalette(false);setDeleteStage('choose');},<Trash2 style={iconStyle}/>)}
             {button('Chỉnh sửa ghi chú',beginEdit,<Edit3 style={iconStyle}/>)}
-            {button('Đổi màu Highlight',()=>{setPalette(true);onInteraction(true);},<span className="highlight-popup-color-trigger"><span className="highlight-popup-color" style={{backgroundColor:HIGHLIGHT_COLORS[hl.color].hex}}/><ChevronLeft className="highlight-color-chevron" aria-hidden="true"/></span>,'highlight-note-color-action')}
+            {button('Đổi màu Highlight',()=>{setPalette(true);onInteraction(true);},<span className="highlight-popup-color-trigger"><span className="highlight-popup-color" style={{backgroundColor:HIGHLIGHT_COLORS[hl.color].hex}}/><ChevronLeft viewBox="7 4 10 16" className="highlight-color-chevron" aria-hidden="true"/></span>,'highlight-note-color-action')}
             {button(mode==='auto'?'Ghim hiển thị':mode==='pinned'?'Ghim trong suốt':'Tự thu gọn',onMode,mode==='auto'?<Pin style={iconStyle}/>:mode==='pinned'?<PinOff style={iconStyle}/>:<Eye style={iconStyle}/>)}
             {button('Đóng ghi chú',onClose,<X style={iconStyle}/>)}
           </>}

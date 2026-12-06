@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { annotationZoom, noteUiZoom, boxToolbarZoom, HIGHLIGHT_TOOLBAR_SIZE, HIGHLIGHT_NOTE_SIZE, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../src/utils/annotationUi';
+import { annotationZoom, noteUiZoom, highlightViewMetrics, boxToolbarZoom, HIGHLIGHT_TOOLBAR_SIZE, HIGHLIGHT_NOTE_SIZE, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../src/utils/annotationUi';
+
+test('Highlight frames shrink with their PDF reference page and grow gently above it',()=>{
+ let width=800;
+ const page={dataset:{pdfReferenceWidth:'800',pdfReferenceHeight:'1000'},getBoundingClientRect:()=>({width,height:width*1.25})};
+ const anchor={closest:()=>page} as unknown as HTMLElement;
+ const base=highlightViewMetrics(anchor);
+ for(const ratio of [.85,.7,.5,.3,.2]){width=800*ratio;const m=highlightViewMetrics(anchor);assert.equal(m.referenceWidth,800);assert.equal(m.contentScale,ratio);assert.ok(Math.abs(m.uiZoom/base.uiZoom-ratio)<1e-12);}
+ for(const ratio of [1.5,2,3]){width=800*ratio;const m=highlightViewMetrics(anchor);assert.equal(m.contentScale,1);assert.ok(m.uiZoom>=base.uiZoom && m.uiZoom<base.uiZoom*ratio);}
+});
 
 const anchor = { left: 300, right: 800, top: 300, bottom: 320 };
 const limits = { left: 8, right: 1192, top: 100, bottom: 1000 };

@@ -7,7 +7,13 @@ const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(M
 /** A page layout is a function of current document geometry and content only.
  * A bounded search can compact an earlier note to leave room for its neighbour,
  * without feeding rendered positions/sizes back into the next zoom frame. */
-export function layoutHighlightPreviews(input:HighlightPreviewPlan[],page:OverlayRect,fixed:OverlayRect[]) {
+export function layoutHighlightPreviews(input:HighlightPreviewPlan[],page:OverlayRect,fixed:OverlayRect[],viewScale=1):Map<string,OverlayRect> {
+ if(viewScale<1){
+  const exact=(n:number)=>Math.round(n*1e6)/1e6;
+  const rect=(r:OverlayRect)=>({left:exact((r.left-page.left)/viewScale),top:exact((r.top-page.top)/viewScale),width:exact(r.width/viewScale),height:exact(r.height/viewScale)});
+  const canonical=layoutHighlightPreviews(input.map(p=>({...p,owner:rect(p.owner),icon:rect(p.icon),unit:exact(p.unit/viewScale),sizes:p.sizes.map(s=>({...rect(s),minimumHeight:exact(s.minimumHeight/viewScale)}))})),{left:0,top:0,width:exact(page.width/viewScale),height:exact(page.height/viewScale)},fixed.map(rect));
+  return new Map([...canonical].map(([id,r])=>[id,{left:page.left+r.left*viewScale,top:page.top+r.top*viewScale,width:r.width*viewScale,height:r.height*viewScale}]));
+ }
  const panels=[...input].sort((a,b)=>a.owner.top-b.owner.top || a.owner.left-b.owner.left || a.id.localeCompare(b.id));
  const distance=(a:OverlayRect,b:OverlayRect)=>Math.hypot(Math.max(a.left-b.left-b.width,b.left-a.left-a.width,0),Math.max(a.top-b.top-b.height,b.top-a.top-a.height,0));
  type Beam={rects:OverlayRect[];score:number};
@@ -28,16 +34,18 @@ export function layoutHighlightPreviews(input:HighlightPreviewPlan[],page:Overla
    const obstacles=[...fixed,...path.rects].filter(o=>overlaysOverlap(o,lane,2)),last=path.rects.at(-1);
    const range={min:Math.max(lane.top,last?last.top+1:lane.top),max:lane.top+lane.height-minimum};
    const candidates=(sizes.length?sizes:panel.sizes).flatMap(size=>readableCandidates(panel.icon,[size],lane,obstacles,above?'above':'below',panel.unit,
-    {left:panel.icon.left+panel.icon.width-size.width,top:above?edge-size.height:edge},minimum,range,2));
+    {left:panel.icon.left+panel.icon.width-size.width,top:above?edge-size.height:edge},minimum,range,1));
    const seen=new Set<string>();
    const ranked=candidates.filter(r=>{
     const key=[r.left,r.top,r.width,r.height].join(':');
-    if(seen.has(key) || (last && r.top<=last.top) || obstacles.some(o=>overlaysOverlap(r,o,1)))return false;
+    if(seen.has(key) || (last && r.top<=last.top) || obstacles.some(o=>overlaysOverlap(r,o)))return false;
     seen.add(key);return true;
    }).map(r=>{
     const ideal=panel.sizes[0],offSide=above?r.top+r.height>edge+.01:r.top<edge-.01;
     const attachmentGap=Math.abs((above?r.top+r.height:r.top)-edge);
-    return {r,score:distance(r,panel.icon)/panel.unit*8+attachmentGap/panel.unit*3+Math.max(0,1-r.width/ideal.width)*18+Math.max(0,1-r.height/ideal.height)*12+(offSide?10000:0)};
+    // A legal lateral slot beside the icon outranks a distant slot below a
+    // different heading. Dock preference is secondary to owner proximity.
+    return {r,score:distance(r,panel.icon)/panel.unit*24+Math.min(attachmentGap/panel.unit,40)*.25+Math.max(0,1-r.width/ideal.width)*18+Math.max(0,1-r.height/ideal.height)*12+(offSide?4:0)};
    }).sort((a,b)=>a.score-b.score || a.r.top-b.r.top || a.r.left-b.r.left || b.r.width-a.r.width || b.r.height-a.r.height);
    // Keep alternatives for every width, rather than letting identical wide
    // poses crowd compact choices out of the search.
@@ -110,7 +118,12 @@ export function highlightRows(rects:OverlayRect[]) {
 
 /** Prefer below-left, even for a left-hand icon. Only try another line when
  * the actual toolbar cannot fit there without covering ink or another panel. */
-export function placeHighlightToolbar(rects:OverlayRect[],size:{width:number;height:number},page:OverlayRect,obstacles:OverlayRect[],gap:number,minimumHeight=84*gap/10) {
+export function placeHighlightToolbar(rects:OverlayRect[],size:{width:number;height:number},page:OverlayRect,obstacles:OverlayRect[],gap:number,minimumHeight=84*gap/10,viewScale=1):OverlayRect {
+  if(viewScale<1){
+    const rect=(r:OverlayRect)=>({left:(r.left-page.left)/viewScale,top:(r.top-page.top)/viewScale,width:r.width/viewScale,height:r.height/viewScale});
+    const r=placeHighlightToolbar(rects.map(rect),{width:size.width/viewScale,height:size.height/viewScale},{left:0,top:0,width:page.width/viewScale,height:page.height/viewScale},obstacles.map(rect),gap/viewScale,minimumHeight/viewScale);
+    return {left:page.left+r.left*viewScale,top:page.top+r.top*viewScale,width:r.width*viewScale,height:r.height*viewScale};
+  }
   const rows=highlightRows(rects),last=rows.at(-1)!;
   const width=Math.min(size.width,page.width),height=Math.min(size.height,page.height);
   const candidate=(x:number,y:number)=>({left:clamp(x,page.left,page.left+page.width-width),top:y,width,height});
@@ -190,7 +203,10 @@ function readableCandidates(icon:OverlayRect,sizes:(OverlayRect & {minimumHeight
    const at=(left:number,top:number)=>({left:clamp(left,bounds.left,bounds.left+bounds.width-width),top:clamp(top,Math.min(bounds.top+bounds.height-height,Math.max(bounds.top,topRange?.min ?? bounds.top)),Math.min(bounds.top+bounds.height-height,topRange?.max ?? bounds.top+bounds.height-height)),width,height});
    // Search obstacle edges directly. A Cartesian grid for every width/height
    // made several pinned notes stall a live zoom frame for seconds.
-   return [at(target.left,target.top),at(icon.left+icon.width+gap,icon.top),at(icon.left-width-gap,icon.top),at(target.left,icon.top+icon.height+gap),
+   const localXs=[icon.left+icon.width+gap,icon.left-width-gap,icon.left+icon.width-width];
+   const localYs=[icon.top,icon.top-height-gap,icon.top+icon.height+gap,bounds.top,bounds.top+bounds.height-height,
+    ...obstacles.flatMap(o=>[o.top-height-gap,o.top+o.height+gap])];
+   return [...localXs.flatMap(x=>localYs.map(y=>at(x,y))),at(target.left,target.top),at(target.left,icon.top+icon.height+gap),
     at(bounds.left,bounds.top),at(bounds.left+bounds.width-width,bounds.top),at(bounds.left,bounds.top+bounds.height-height),at(bounds.left+bounds.width-width,bounds.top+bounds.height-height),
     ...obstacles.flatMap(o=>[at(o.left-width-gap,target.top),at(o.left+o.width+gap,target.top),at(target.left,o.top-height-gap),at(target.left,o.top+o.height+gap),
       at(o.left-width-gap,icon.top),at(o.left+o.width+gap,icon.top),

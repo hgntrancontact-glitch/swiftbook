@@ -4,6 +4,35 @@ import {highlightPopupDropPage,highlightPopupRoom,highlightPopupScale,placeHighl
 import {overlaysOverlap,placeOverlayNear} from '../src/utils/overlayPlacement';
 import {layoutHighlightPreviews,type HighlightPreviewPlan} from '../src/utils/highlightPopupPlacement';
 
+test('dense contents page keeps all three previews by their actual icons and scales the 100% layout down intact',()=>{
+ const paper={left:0,top:0,width:564,height:796},u=.846;
+ const sources=[
+  {id:'Các loại động từ',owner:{left:74,top:34,width:117,height:12},icon:{left:189,top:19,width:20,height:20}},
+  {id:'Giới từ',owner:{left:78,top:183,width:85,height:12},icon:{left:161,top:184,width:20,height:20}},
+  {id:'Liên từ',owner:{left:79,top:285,width:174,height:12},icon:{left:242,top:283,width:20,height:20}},
+ ];
+ const highlights=[...sources.map(p=>p.owner),...[105,121,137,153].map(top=>({left:72,top,width:444,height:13})),
+  {left:50,top:177,width:465,height:12},{left:50,top:265,width:465,height:12},
+  {left:298,top:327,width:104,height:29},{left:340,top:409,width:118,height:58},{left:50,top:412,width:465,height:12}];
+ const sizes=[236,220,200,180,160,140,120,100].map(w=>({left:0,top:0,width:w*u,height:(w<180?124:106)*u,minimumHeight:(w<180?106:88)*u}));
+ const plans:HighlightPreviewPlan[]=sources.map(p=>({...p,side:'above',dock:'below',unit:u,sizes}));
+ const fixed=[...highlights,...sources.map(p=>p.icon)];
+ for(const open of [plans.slice(0,1),plans.slice(1,2),plans.slice(2),plans]){
+  const baseline=layoutHighlightPreviews(open,paper,fixed);
+  for(const p of open){const r=baseline.get(p.id)!;
+   const gap=Math.hypot(Math.max(r.left-p.icon.left-p.icon.width,p.icon.left-r.left-r.width,0),Math.max(r.top-p.icon.top-p.icon.height,p.icon.top-r.top-r.height,0));
+   assert.ok(gap<=24*u,`${p.id} displaced to a different heading: ${JSON.stringify(r)}`);
+   assert.ok(r.width<=236*u+.001 && r.height<=124*u+.001,`${p.id} expanded in read mode`);
+   for(const obstacle of fixed)assert.equal(overlaysOverlap(r,obstacle),false,`${p.id} covers Highlight/icon`);
+  }
+  for(const scale of [.85,.7,.5,.3]){
+   const mul=(r:typeof paper)=>({left:r.left*scale,top:r.top*scale,width:r.width*scale,height:r.height*scale});
+   const small=layoutHighlightPreviews(open.map(p=>({...p,owner:mul(p.owner),icon:mul(p.icon),unit:p.unit*scale,sizes:p.sizes.map(s=>({...mul(s),minimumHeight:s.minimumHeight*scale}))})),mul(paper),fixed.map(mul),scale);
+   for(const p of open){const expected=mul(baseline.get(p.id)!),actual=small.get(p.id)!;for(const key of ['left','top','width','height'] as const)assert.ok(Math.abs(actual[key]-expected[key])<.00001,`${p.id} changed arrangement at ${scale}: ${key}`);}
+  }
+ }
+});
+
 test('page preview layout is independent of input order and scrolling, with readable non-overlapping frames',()=>{
  const page={left:100,top:100,width:600,height:800};
  const plans:HighlightPreviewPlan[]=[80,260,400].map((y,i)=>({id:String(i),owner:{left:160,top:100+y,width:240,height:16},icon:{left:380,top:80+y,width:20,height:20},side:'above',dock:'below',unit:1,

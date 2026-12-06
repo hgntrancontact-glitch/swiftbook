@@ -3,7 +3,7 @@ import {highlightRows,placeHighlightToolbar} from '../utils/highlightPopupPlacem
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
-import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
+import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, highlightViewMetrics, highlightAnchorRect, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
 import React, { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -47,7 +47,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           if(!anchors.length){toolbar.style.visibility='hidden';return;}anchor=anchors[0];
         }
         toolbar.dataset.annotationOwner=anchor.closest('[data-annotation-id]')?.getAttribute('data-annotation-id') || '';
-        const rects = anchors.map(el => el.getBoundingClientRect());
+        const rects = anchors.map(el => isHighlight?highlightAnchorRect(el):el.getBoundingClientRect());
         const bounds = { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)), top: Math.min(...rects.map(r => r.top)), bottom: Math.max(...rects.map(r => r.bottom)) };
         const viewport = anchor.closest('.pdf-viewport-container')?.getBoundingClientRect();
         const topLimit = Math.max(8, viewport?.top || 0, document.getElementById('app-header')?.getBoundingClientRect().bottom || 0) + 8;
@@ -62,8 +62,9 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           const icon=document.querySelector<HTMLElement>(`[data-highlight-note-icon="${CSS.escape(highlightId)}"]`);
           // Fit to the complete paper, never its currently visible slice. Scroll
           // translates the layout; it cannot resize or move either panel.
-          const limits={left:paper.left+4,top:paper.top+4,width:paper.width-8,height:paper.height-8};
-          const scale=Math.min(uiScale*noteUiZoom(zoom,portrait),Math.max(1,limits.width)/300);
+          const view=highlightViewMetrics(anchor),margin=4*view.contentScale;
+          const limits={left:paper.left+margin,top:paper.top+margin,width:paper.width-2*margin,height:paper.height-2*margin};
+          const scale=Math.min(uiScale*view.uiZoom,Math.max(1,limits.width)/300);
           toolbar.dataset.annotationToolbarScale=String(scale);
           toolbar.style.transform='';toolbar.style.zoom=String(scale);
           toolbar.style.display='flex';toolbar.style.flexDirection='column';toolbar.style.flexWrap='nowrap';
@@ -95,7 +96,7 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
             top=Math.max(limits.top,Math.min(limits.top+limits.height-minimum,top));
             placed={left,top,width:desired.width,height:Math.min(desired.height,limits.top+limits.height-top)};
           }else{
-            placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap,minimum);
+            placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap,minimum,view.contentScale);
             // A placement may reduce the body, but cannot remove its controls.
             if(placed.height<minimum)placed={...placed,height:minimum,top:Math.max(limits.top,Math.min(placed.top,limits.top+limits.height-minimum))};
             // Keep one page-relative attachment for this toolbar's lifetime.
@@ -106,9 +107,9 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           toolbar.style.height=`${placed.height/scale}px`;toolbar.style.maxHeight=`${limits.height/scale}px`;
           const x=placed.left,y=placed.top;
           const origin=toolbar.closest<HTMLElement>('[data-pdf-page-slot]')?.getBoundingClientRect();
-          const ox=origin?.left || 0,oy=origin?.top || 0,dpr=window.devicePixelRatio || 1;
-          const px=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,ox+snapUiPixel(x-ox,dpr)));
-          const py=Math.max(limits.top,Math.min(limits.top+limits.height-placed.height,oy+snapUiPixel(y-oy,dpr)));
+          const ox=origin?.left || 0,oy=origin?.top || 0;
+          const px=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,x));
+          const py=Math.max(limits.top,Math.min(limits.top+limits.height-placed.height,y));
           toolbar.style.left=`${(px-ox)/scale}px`;toolbar.style.top=`${(py-oy)/scale}px`;
           toolbar.style.visibility='visible';
           window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId,highlightId}}));

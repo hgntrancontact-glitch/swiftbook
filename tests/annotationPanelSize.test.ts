@@ -9,11 +9,11 @@ test('preview measurement does not inherit the previous scrollbar/hint state and
   const popup=dom.window.document.getElementById('popup')!,preview=dom.window.document.getElementById('preview')!,body=popup.querySelector<HTMLElement>('[data-highlight-note-body]')!,area=body.parentElement!;
   preview.getBoundingClientRect=()=>({height:popup.dataset.scrollable==='true'?48:42}) as DOMRect;
   area.getBoundingClientRect=body.getBoundingClientRect=()=>({height:30}) as DOMRect;
-  Object.defineProperty(body,'scrollHeight',{value:60});const style=preview.style.cssText;
+  Object.defineProperty(body,'scrollHeight',{value:60});preview.style.zoom='0.4';const style=preview.style.cssText;
   popup.dataset.scrollable='false';const a=compactAnnotationPanel(popup,220,1,undefined,800);
-  assert.equal(popup.dataset.scrollable,'false');assert.equal(preview.style.cssText,style);
+  assert.equal(popup.dataset.scrollable,'false');assert.equal(preview.style.cssText,style);assert.equal(preview.style.zoom,'0.4');
   popup.dataset.scrollable='true';const b=compactAnnotationPanel(popup,220,1,undefined,800);
-  assert.deepEqual(a,b);assert.equal(a.minimumHeight,54);assert.equal(preview.style.cssText,style);
+  assert.deepEqual(a,b);assert.equal(a.minimumHeight,54);assert.equal(preview.style.cssText,style);assert.equal(preview.style.zoom,'0.4');
  }finally{dom.window.close();}
 });
 

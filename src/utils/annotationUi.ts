@@ -17,6 +17,27 @@ export function getAnnotationZoom(anchor: HTMLElement): number {
     page ? parseFloat(page.style.width) : 0);
 }
 
+/** Highlight UI uses one PDF reference frame. Below that size the whole panel
+ * scales with the paper, so a free slot at 100% remains the same free slot. */
+export function highlightViewMetrics(anchor:HTMLElement) {
+  const page=anchor.closest<HTMLElement>('[data-page-container="true"]')!,paper=page.getBoundingClientRect();
+  const referenceWidth=Number(page.dataset.pdfReferenceWidth) || (parseFloat(page.style.width) || paper.width)/getAnnotationZoom(anchor);
+  const referenceHeight=Number(page.dataset.pdfReferenceHeight) || referenceWidth*paper.height/Math.max(1,paper.width);
+  const viewScale=Math.max(.01,paper.width/Math.max(1,referenceWidth)),contentScale=Math.min(1,viewScale),portrait=referenceHeight>referenceWidth;
+  return {viewScale,contentScale,portrait,referenceWidth,referenceHeight,uiZoom:noteUiZoom(Math.max(1,viewScale),portrait)*contentScale};
+}
+
+/** Preserve the authored percentage geometry instead of reusing CSS layout's
+ * per-frame pixel rounding when projecting a Highlight through zoom. */
+export function highlightAnchorRect(anchor:HTMLElement) {
+  const values=[anchor.style.left,anchor.style.top,anchor.style.width,anchor.style.height];
+  const page=anchor.closest<HTMLElement>('[data-page-container="true"]');
+  if(!page || !values.every(v=>v.endsWith('%')))return anchor.getBoundingClientRect();
+  const paper=page.getBoundingClientRect(),left=paper.left+paper.width*parseFloat(values[0])/100,top=paper.top+paper.height*parseFloat(values[1])/100;
+  const width=paper.width*parseFloat(values[2])/100,height=paper.height*parseFloat(values[3])/100;
+  return {left,top,width,height,right:left+width,bottom:top+height};
+}
+
 export function boxToolbarZoom(zoom: number, portrait: boolean): number {
   const z=Math.max(.2,zoom);
   return portrait ? (z>1?.84*Math.min(1.65,Math.pow(z,.32)):.84*Math.max(.98,Math.min(1.02,Math.pow(z,-.02)))):Math.max(.985,Math.min(1.02,Math.pow(z,-.018)));

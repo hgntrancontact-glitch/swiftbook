@@ -73,14 +73,14 @@ test('Highlight toolbar keeps its attachment and full controls through typing, r
   const t=toolbar(),s=Number(t?.style.zoom || 1),h=parseFloat(t?.style.height || '72')*s,w=parseFloat(t?.style.width || '300')*s;
   if(this.hasAttribute('data-highlight-toolbar'))return rect(100+parseFloat(this.style.left || '0')*s,100+parseFloat(this.style.top || '0')*s,w,h);
   if(this.hasAttribute('data-annotation-scroll-area') || this.hasAttribute('data-annotation-scroll-body'))return rect(0,0,w,Math.max(0,h-72*s));
-  if(this.id==='hl-anchor')return rect(100+pageWidth*.35,150,Math.min(220,pageWidth*.4),20);
-  return rect(100,100,pageWidth,1000);
+  if(this.id==='hl-anchor')return rect(100+pageWidth*.35,100+50*pageWidth/900,220*pageWidth/900,20*pageWidth/900);
+  return rect(100,100,pageWidth,1000*pageWidth/900);
  };
  Object.defineProperty(dom.window.HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return this.tagName==='TEXTAREA' || this.hasAttribute('data-annotation-scroll-body')?contentHeight:0;}});
  const {createRoot}=await import('react-dom/client'),root=createRoot(dom.window.document.getElementById('root')!);
  const render=async(editing:boolean)=>act(async()=>root.render(React.createElement('div',{className:'pdf-viewport-container'},
   React.createElement('div',{'data-user-zoom':zoom,'data-scale':zoom},React.createElement('div',{'data-pdf-page-slot':true},
-   React.createElement('div',{'data-page-container':'true',style:{width:pageWidth}},React.createElement('div',{id:'hl-anchor'}),
+   React.createElement('div',{'data-page-container':'true','data-pdf-reference-width':900,'data-pdf-reference-height':1000,style:{width:pageWidth}},React.createElement('div',{id:'hl-anchor'}),
     React.createElement(AnnotationToolbar,{anchorId:'hl-anchor','data-highlight-toolbar':'hl',scaleWithPage:true,uiScale:.94} as any,
      React.createElement('div',{'data-highlight-toolbar-body':true},React.createElement('div',{'data-annotation-scroll-area':true},React.createElement('div',{'data-annotation-scroll-body':true},editing?React.createElement('textarea'):React.createElement('span',null,'Note')))),
      React.createElement('div',{'data-highlight-toolbar-edit-actions':true},'Lưu / Hủy'))))))));
@@ -100,8 +100,9 @@ test('Highlight toolbar keeps its attachment and full controls through typing, r
   const poses=new Map<string,number[]>([['1:900',settled]]);
   for(const [nextZoom,width] of [[.5,450],[2,1200],[1,300],[1,900],[.4,360],[3,1400],[.5,450],[1,300],[2,1200],[1,900]]){
    zoom=nextZoom;pageWidth=width;await render(true);await refresh();const r=toolbar().getBoundingClientRect();
-   assert.ok(r.left>=104 && r.right<=100+pageWidth-4+.01,`${zoom}:${width}: ${pose()}`);assert.ok(r.top>=104 && r.bottom<=1096+.01);
+   const margin=4*Math.min(1,pageWidth/900);assert.ok(r.left>=100+margin-.01 && r.right<=100+pageWidth-margin+.01,`${zoom}:${width}: ${pose()}`);assert.ok(r.top>=100+margin-.01 && r.bottom<=100+1000*pageWidth/900-margin+.01);
    const key=`${zoom}:${width}`,old=poses.get(key);if(old)assert.deepEqual(pose(),old,`toolbar layout depends on zoom history: ${key}`);else poses.set(key,pose());
+   if(pageWidth<=900){const ratio=pageWidth/900;for(const [actual,expected] of [[r.left,100+(settled[0]-100)*ratio],[r.top,100+(settled[1]-100)*ratio],[r.width,settled[2]*ratio],[r.height,settled[3]*ratio]])assert.ok(Math.abs(actual-expected)<.00001,`toolbar changed 100% geometry at width ${pageWidth}`);}
   }
   assert.equal(toolbar().getBoundingClientRect().top,before.top);assert.equal(toolbar().style.width,'420px');
  }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,d] of descriptors){if(d)Object.defineProperty(globalThis,key,d);else delete (globalThis as any)[key];}}
