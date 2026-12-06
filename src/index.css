@@ -505,9 +505,9 @@ body[data-annotation-mixed] [data-drawing-tools-panel] {visibility:hidden !impor
 .highlight-color-chevron{opacity:0;transition:opacity .12s}
 .highlight-note-action:hover .highlight-color-chevron,.highlight-note-action:focus-visible .highlight-color-chevron{opacity:1}
 [data-highlight-note-header] > .highlight-note-action{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:max(18px,calc(20px * var(--highlight-ui-scale,1)));}
-.highlight-popup-color-trigger{--swatch-size:max(11px,calc(13px * var(--highlight-ui-scale,1)));--marker-width:max(5px,calc(6px * var(--highlight-ui-scale,1)));position:relative;display:block;width:calc(var(--swatch-size) + var(--marker-width) + 1px);height:100%;}
+.highlight-popup-color-trigger{--swatch-size:max(11px,calc(13px * var(--highlight-ui-scale,1)));--marker-width:max(4.5px,calc(5px * var(--highlight-ui-scale,1)));position:relative;display:block;width:calc(var(--swatch-size) + var(--marker-width) + 1px);height:100%;}
 .highlight-popup-color-trigger .highlight-popup-color{position:absolute;right:0;top:50%;transform:translateY(-50%);width:var(--swatch-size);height:var(--swatch-size);}
-.highlight-popup-color-trigger .highlight-color-chevron{position:absolute;left:0;top:calc(50% + 1px);width:var(--marker-width);height:max(7px,calc(8px * var(--highlight-ui-scale,1)));color:#f5c41a;stroke-width:2.5;}
+.highlight-popup-color-trigger .highlight-color-chevron{position:absolute;left:0;top:calc(50% - 1px);width:var(--marker-width);height:max(6px,calc(7px * var(--highlight-ui-scale,1)));color:#a3a3a3;stroke-width:2.5;}
 [data-highlight-note-text]{line-height:1.5;}
 
 

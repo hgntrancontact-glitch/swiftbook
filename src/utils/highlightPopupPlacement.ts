@@ -4,6 +4,18 @@ export type NoteSide = 'above' | 'below';
 export type HighlightPreviewPlan={id:string;owner:OverlayRect;icon:OverlayRect;side:NoteSide;dock?:NoteSide;unit:number;sizes:(OverlayRect & {minimumHeight:number})[]};
 const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(Math.max(min,max),value));
 
+/** A reading popup owns a fixed footprint in PDF coordinates. Zoom only
+ * projects that footprint; it never runs the placement search again. Above
+ * reference size the UI grows gently inside its footprint, toward its icon.
+ * Being a subset preserves page bounds and all collision guarantees. */
+export function projectHighlightPreview(rect:OverlayRect,icon:OverlayRect,paper:{left:number;top:number},viewScale:number,panelScale:number):OverlayRect {
+ const scale=Math.min(viewScale,panelScale),width=rect.width*scale,height=rect.height*scale;
+ const ax=clamp((icon.left+icon.width/2-rect.left)/Math.max(1,rect.width),0,1);
+ const ay=clamp((icon.top+icon.height/2-rect.top)/Math.max(1,rect.height),0,1);
+ return {left:paper.left+rect.left*viewScale+(rect.width*viewScale-width)*ax,
+  top:paper.top+rect.top*viewScale+(rect.height*viewScale-height)*ay,width,height};
+}
+
 /** A page layout is a function of current document geometry and content only.
  * A bounded search can compact an earlier note to leave room for its neighbour,
  * without feeding rendered positions/sizes back into the next zoom frame. */

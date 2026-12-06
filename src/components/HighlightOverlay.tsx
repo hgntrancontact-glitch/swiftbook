@@ -99,18 +99,19 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
     if(activeHighlightId && !pageHighlights.some(hl=>hl.id===activeHighlightId))setActiveHighlightId(null);
   },[activeHighlightId,pageHighlights.map(hl=>hl.id).join('|'),pageNumber]);
   const noteInteraction=useRef(false),noteEditing=useRef(false);
+  const zoomHoverHold=useRef(false);
   const leaveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const lastDistance=useRef(Infinity),leaveDelay=useRef(0);
   const cancelLeave=()=>{if(leaveTimer.current)clearTimeout(leaveTimer.current);leaveTimer.current=null;};
   const queueLeave=(delay=280)=>{
-    if(previewMode!=='auto' || noteEditing.current || Date.now()<resetUntil.current || (hoveredNoteHlId && document.querySelector(`[data-highlight-note-overlay="${CSS.escape(hoveredNoteHlId)}"][data-highlight-note-interacting]`)))return;
+    if(zoomHoverHold.current || isPinching() || previewMode!=='auto' || noteEditing.current || Date.now()<resetUntil.current || (hoveredNoteHlId && document.querySelector(`[data-highlight-note-overlay="${CSS.escape(hoveredNoteHlId)}"][data-highlight-note-interacting]`)))return;
     if(leaveTimer.current && delay>=leaveDelay.current)return;
     cancelLeave();leaveDelay.current=delay;
-    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;if(!noteEditing.current)setHoveredNoteHlId(null);},delay);
+    leaveTimer.current=setTimeout(()=>{leaveTimer.current=null;if(!noteEditing.current && !zoomHoverHold.current && !isPinching())setHoveredNoteHlId(null);},delay);
   };
   useEffect(()=>()=>cancelLeave(),[]);
   useEffect(()=>{
-    const down=(event:PointerEvent)=>{noteInteraction.current=event.target instanceof Element && !!event.target.closest('.sticky-note-paper,[data-note-size-controls]');};
+    const down=(event:PointerEvent)=>{zoomHoverHold.current=false;noteInteraction.current=event.target instanceof Element && !!event.target.closest('.sticky-note-paper,[data-note-size-controls]');};
     const up=()=>{noteInteraction.current=false;};
     window.addEventListener('pointerdown',down,true);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);window.addEventListener('blur',up);
     return()=>{window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);window.removeEventListener('blur',up);};
@@ -143,14 +144,28 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
     window.dispatchEvent(new CustomEvent('highlight-note-focus', { detail: { owner: previewOwner, id } }));
   };
   const isPinching = () => !!document.querySelector('.pdf-viewport-container[data-zoom-gesture="true"]');
+  useEffect(()=>{
+    // Layout can move the hovered ink away from a stationary pointer. Keep
+    // that reading preview through zoom/release/resize until actual movement.
+    const hold=()=>{zoomHoverHold.current=true;cancelLeave();};
+    const move=(event:MouseEvent)=>{
+      if(isPinching() || ((event.movementX || 0)===0 && (event.movementY || 0)===0))return;
+      const held=zoomHoverHold.current;zoomHoverHold.current=false;
+      const icon=event.target instanceof Element?event.target.closest<HTMLElement>('[data-highlight-note-icon]'):null;
+      if(held && icon?.dataset.highlightNoteIcon===highlights[0]?.id)openNotePreview(icon.dataset.highlightNoteIcon!);
+    };
+    window.addEventListener('pdf-zoom-start',hold,true);window.addEventListener('resize',hold);
+    window.addEventListener('mousemove',move,true);
+    return()=>{window.removeEventListener('pdf-zoom-start',hold,true);window.removeEventListener('resize',hold);window.removeEventListener('mousemove',move,true);};
+  },[]);
   const openNotePreview = (id: string) => {
-    if (isPinching()) return;
+    if (isPinching() || zoomHoverHold.current) return;
     cancelLeave();lastDistance.current=Infinity;focusHighlight(id);
     if (previewIdRef.current !== id) setPreviewMode('auto');
     setHoveredNoteHlId(id);
   };
   const closeNotePreview = () => {
-    cancelLeave();noteEditing.current=false;previewHold.current=null;
+    cancelLeave();zoomHoverHold.current=false;noteEditing.current=false;previewHold.current=null;
     resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);
     setHoveredNoteHlId(null);
     setPreviewMode('auto');
@@ -329,7 +344,7 @@ const HighlightOverlayItem: React.FC<HighlightOverlayProps> = ({
                   onMode={()=>{cancelLeave();resetUntil.current=0;if(resetTimer.current)clearTimeout(resetTimer.current);setPreviewMode(mode=>mode==='auto'?'pinned':mode==='pinned'?'transparent':'auto');}}
                   onReset={()=>{
                     if(resetTimer.current)clearTimeout(resetTimer.current);
-                    if(previewMode==='auto'){resetUntil.current=Date.now()+2000;setHoveredNoteHlId(hl.id);resetTimer.current=setTimeout(()=>{resetUntil.current=0;if(!noteEditing.current)setHoveredNoteHlId(null);},2000);}
+                    if(previewMode==='auto'){resetUntil.current=Date.now()+2000;setHoveredNoteHlId(hl.id);resetTimer.current=setTimeout(()=>{resetUntil.current=0;if(!noteEditing.current && !zoomHoverHold.current && !isPinching())setHoveredNoteHlId(null);},2000);}
                     window.dispatchEvent(new CustomEvent('highlight-popup-reset',{detail:{highlightId:hl.id}}));
                   }}/>
               </HighlightNoteOverlay>

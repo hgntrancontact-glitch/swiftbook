@@ -35,7 +35,7 @@ export function HighlightNoteCard({highlight:hl,open,mode,onMode,onReset,onClose
   const iconStyle={width:'calc(12px * var(--highlight-ui-scale, 1))',height:'calc(12px * var(--highlight-ui-scale, 1))'};
   const button=(label:string,action:()=>void,icon:React.ReactNode,extra='')=><button type="button" aria-label={label} title={label} className={`highlight-note-action ${extra}`} onClick={e=>{e.stopPropagation();if(label!=='Chỉnh sửa ghi chú')finishEdit();setDeleteStage(null);action();}}>{icon}</button>;
   return <div ref={root} className="highlight-note-preview w-full pointer-events-auto font-['Inter',sans-serif] cursor-default"
-    data-highlight-note-preview={hl.id} data-preview-mode={mode} data-note-editing={editing || undefined} data-note-expanded={editing || deleteStage!==null || undefined}
+    data-highlight-note-preview={hl.id} data-highlight-reading-key={JSON.stringify([hl.note || '',hl.notePopupControlsOpen ?? true])} data-preview-mode={mode} data-note-editing={editing || undefined} data-note-expanded={editing || deleteStage!==null || undefined}
     style={{fontSize:'calc(12px * var(--highlight-ui-scale, 1))',maxHeight:'var(--highlight-popup-height)',display:'flex',flexDirection:'column',pointerEvents:mode==='transparent'?'none':'auto'}}
     onClickCapture={e=>{const button=(e.target as Element).closest('button');if(button && !button.closest('[data-highlight-edit-controls]') && button.getAttribute('aria-label')!=='Chỉnh sửa ghi chú')finishEdit();}}
     onMouseDown={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()}>

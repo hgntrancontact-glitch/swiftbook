@@ -1,9 +1,10 @@
 import {measureAnnotationPanel} from '../utils/annotationPanelSize';
 import {highlightRows,placeHighlightToolbar} from '../utils/highlightPopupPlacement';
+import {referenceHighlightPreviews} from '../utils/highlightPreviewLayout';
 import {annotationViewLimits} from '../utils/annotationBounds';
 import { snapUiPixel } from '../utils/annotationSharpness';
 import { routeAnnotationWheel } from '../utils/annotationWheel';
-import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, highlightViewMetrics, highlightAnchorRect, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
+import { boxToolbarZoom, noteUiZoom, getAnnotationZoom, highlightViewMetrics, highlightAnchorRect,highlightReferenceRect, placeAnnotationToolbar, toolbarLimitsWithinPage } from '../utils/annotationUi';
 import React, { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -96,7 +97,13 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
             top=Math.max(limits.top,Math.min(limits.top+limits.height-minimum,top));
             placed={left,top,width:desired.width,height:Math.min(desired.height,limits.top+limits.height-top)};
           }else{
-            placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap,minimum,view.contentScale);
+            // Choose the initial attachment in the same PDF reference frame
+            // as reading popups, even when opened mid-zoom or in a narrow window.
+            const reading=referenceHighlightPreviews(page!),referenceRects=anchors.map(highlightReferenceRect);
+            const extra=obstacles.map(r=>({left:(r.left-paper.left)/view.viewScale,top:(r.top-paper.top)/view.viewScale,width:r.width/view.viewScale,height:r.height/view.viewScale}));
+            const reference=placeHighlightToolbar(referenceRects,{width:desired.width/view.panelScale,height:desired.height/view.panelScale},reading.bounds,
+              [...reading.obstacles,...reading.rects.values(),...extra],gap/view.panelScale,minimum/view.panelScale);
+            placed={left:paper.left+reference.left*view.viewScale,top:paper.top+reference.top*view.viewScale,width:reference.width*view.panelScale,height:reference.height*view.panelScale};
             // A placement may reduce the body, but cannot remove its controls.
             if(placed.height<minimum)placed={...placed,height:minimum,top:Math.max(limits.top,Math.min(placed.top,limits.top+limits.height-minimum))};
             // Keep one page-relative attachment for this toolbar's lifetime.

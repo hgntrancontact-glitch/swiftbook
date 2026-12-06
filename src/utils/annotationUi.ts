@@ -24,7 +24,21 @@ export function highlightViewMetrics(anchor:HTMLElement) {
   const referenceWidth=Number(page.dataset.pdfReferenceWidth) || (parseFloat(page.style.width) || paper.width)/getAnnotationZoom(anchor);
   const referenceHeight=Number(page.dataset.pdfReferenceHeight) || referenceWidth*paper.height/Math.max(1,paper.width);
   const viewScale=Math.max(.01,paper.width/Math.max(1,referenceWidth)),contentScale=Math.min(1,viewScale),portrait=referenceHeight>referenceWidth;
-  return {viewScale,contentScale,portrait,referenceWidth,referenceHeight,uiZoom:noteUiZoom(Math.max(1,viewScale),portrait)*contentScale};
+  const referenceUiZoom=noteUiZoom(1,portrait),uiZoom=noteUiZoom(Math.max(1,viewScale),portrait)*contentScale;
+  return {viewScale,contentScale,portrait,referenceWidth,referenceHeight,referenceUiZoom,uiZoom,panelScale:uiZoom/referenceUiZoom};
+}
+
+/** Authored PDF coordinates are independent of fit width, live CSS zoom and
+ * the order in which React commits the final zoom dimensions. */
+export function highlightReferenceRect(anchor:HTMLElement) {
+  const {referenceWidth,referenceHeight,viewScale}=highlightViewMetrics(anchor);
+  const page=anchor.closest<HTMLElement>('[data-page-container="true"]')!,paper=page.getBoundingClientRect();
+  const r=highlightAnchorRect(anchor),exact=(n:number)=>Math.round(n*1e6)/1e6;
+  const values=[anchor.style.left,anchor.style.top,anchor.style.width,anchor.style.height];
+  const [left,top,width,height]=values.every(v=>v.endsWith('%'))?
+    [parseFloat(values[0])*referenceWidth/100,parseFloat(values[1])*referenceHeight/100,parseFloat(values[2])*referenceWidth/100,parseFloat(values[3])*referenceHeight/100]:
+    [(r.left-paper.left)/viewScale,(r.top-paper.top)/viewScale,r.width/viewScale,r.height/viewScale];
+  return {left:exact(left),top:exact(top),width:exact(width),height:exact(height),right:exact(left+width),bottom:exact(top+height)};
 }
 
 /** Preserve the authored percentage geometry instead of reusing CSS layout's

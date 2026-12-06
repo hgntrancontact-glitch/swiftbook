@@ -5,6 +5,7 @@ import {JSDOM} from 'jsdom';
 import {HighlightOverlay} from '../src/components/HighlightOverlay';
 import {HIGHLIGHT_COLORS,type HighlightAnnotation,type HighlightColor} from '../src/types';
 import {overlaysOverlap} from '../src/utils/overlayPlacement';
+import {HIGHLIGHT_NOTE_SIZE,noteUiZoom} from '../src/utils/annotationUi';
 import {readFileSync} from 'node:fs';
 
 async function harness(dense=false,initial:Record<string,Partial<HighlightAnnotation>>={}){
@@ -57,7 +58,12 @@ async function harness(dense=false,initial:Record<string,Partial<HighlightAnnota
  const event=async(e:Element,type:string,detail=1)=>{await act(async()=>e.dispatchEvent(new dom.window.MouseEvent(type,{bubbles:true,detail})));await flush();};
  const click=async(id:string,label:string)=>event(popup(id).querySelector(`[aria-label="${label}"]`)!,'click');
  const dbl=async(id:string)=>event(doc.querySelector(`[data-highlight-height][data-annotation-id="${id}"]`)!,'dblclick',2);
+ const viewport=doc.querySelector<HTMLElement>('.pdf-viewport-container')!,wrapper=doc.querySelector<HTMLElement>('[data-user-zoom]')!,page=doc.querySelector<HTMLElement>('[data-page-container]')!,slot=doc.querySelector<HTMLElement>('[data-pdf-page-slot]')!;
  return {dom,doc,model,popup,icon,click,dbl,event,flush,
+  startZoom:async()=>{viewport.dataset.zoomGesture='true';await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-start')));await flush();},
+  liveZoom:async(width:number)=>{pageWidth=width;wrapper.style.setProperty('--pdf-live-zoom',String(width/(parseFloat(slot.style.getPropertyValue('--pdf-page-width')) || 800)));await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-frame')));await flush();},
+  commitZoom:async(z:number)=>{page.style.width=`${pageWidth}px`;slot.style.setProperty('--pdf-page-width',`${pageWidth}px`);wrapper.dataset.userZoom=String(z);wrapper.style.removeProperty('--pdf-live-zoom');delete viewport.dataset.zoomGesture;await act(async()=>viewport.dispatchEvent(new dom.window.Event('pdf-zoom-end')));await flush();await act(async()=>root.render(React.createElement(App)));await flush();},
+  resizePage:async(width:number)=>{pageWidth=width;page.style.width=`${width}px`;slot.style.setProperty('--pdf-page-width',`${width}px`);await act(async()=>dom.window.dispatchEvent(new dom.window.Event('resize')));await flush();},
   zoom:async(z:number,width=800*z)=>{pageWidth=width;doc.querySelector<HTMLElement>('[data-page-container]')!.style.width=`${width}px`;doc.querySelector<HTMLElement>('[data-pdf-page-slot]')!.style.setProperty('--pdf-page-width',`${width}px`);doc.querySelector<HTMLElement>('[data-user-zoom]')!.dataset.userZoom=String(z);await act(async()=>doc.querySelector('.pdf-viewport-container')!.dispatchEvent(new dom.window.Event('pdf-zoom-frame')));await flush();},
   scroll:async(top:number)=>{pageTop=top;await act(async()=>doc.querySelector('.pdf-viewport-container')!.dispatchEvent(new dom.window.Event('scroll')));await flush();},dispose:async()=>{await act(async()=>root.unmount());dom.window.close();for(const [key,d] of descriptors){if(d)Object.defineProperty(globalThis,key,d);else delete (globalThis as any)[key];}}};
 }
@@ -123,7 +129,7 @@ test('the chevron beside the color swatch opens the same palette',async()=>{
   const swatch=h.popup('a').querySelector('.highlight-popup-color-trigger > .highlight-popup-color')!;
   const style=h.dom.window.getComputedStyle(swatch);assert.equal(style.top,'50%');assert.equal(style.transform,'translateY(-50%)');
   const button=swatch.closest('button')!;assert.equal(h.dom.window.getComputedStyle(button).alignItems,'center');
-  assert.equal(h.dom.window.getComputedStyle(chevron).color,'rgb(245, 196, 26)');
+  assert.equal(h.dom.window.getComputedStyle(chevron).color,'rgb(163, 163, 163)');
   await h.event(chevron,'click');assert.ok(h.popup('a').querySelector('[data-highlight-popup-palette]'));
   assert.equal(h.popup('a').dataset.popupTransient,'false','palette is not an editing/deletion exception');
  }finally{await h.dispose();}
@@ -148,6 +154,73 @@ test('long reading notes preserve the exact 100% arrangement and line layout whe
   };
   for(const z of [.85,.7,.5,.3,.2,1,.4,1]){await h.zoom(z);check(z);}
   for(const width of [640,480,320,800]){await h.zoom(1,width);check(width/800);}
+ }finally{await h.dispose();}
+});
+
+test('live zoom, release commits and resizing at the same 151% preserve the same reading attachments',async()=>{
+ const long='Ghi chú dài: giữ đúng liên kết với Highlight và cuộn nội dung. '.repeat(40);
+ const h=await harness(true,{a:{note:long},b:{note:long},c:{note:long,noteInitialized:true}});
+ const ids=['a','b','c'];
+ try{
+  await h.dbl('a');await h.click('a','Ghim hiển thị');await h.dbl('b');await h.click('b','Ghim hiển thị');await h.event(h.icon('c'),'mouseover');
+  const baseline=ids.map(id=>h.popup(id).getBoundingClientRect());
+  const snapshot=()=>ids.map(id=>{const r=h.popup(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height];});
+  let previous:number[][]|undefined,previousWidth=0;
+  const check=(width:number)=>{
+   const z=width/800,rs=ids.map(id=>h.popup(id).getBoundingClientRect());
+   assert.ok(rs[0].top<rs[1].top && rs[1].top<rs[2].top,'zoom changed the notes’ vertical order');
+   for(const [i,id] of ids.entries()){
+    const r=rs[i],b=baseline[i],epsilon=.00001;
+    assert.equal(h.popup(id).style.visibility,'visible',`${id} disappeared during zoom/release`);
+    // Zoom may reduce the UI inside its original PDF footprint, but never
+    // transfer that note to another side/heading or another note's footprint.
+    assert.ok(r.left>=100+(b.left-100)*z-epsilon && r.right<=100+(b.right-100)*z+epsilon,`${id} changed horizontal attachment at ${width}`);
+    assert.ok(r.top>=100+(b.top-100)*z-epsilon && r.bottom<=100+(b.bottom-100)*z+epsilon,`${id} changed vertical attachment at ${width}`);
+    const card=h.popup(id).querySelector<HTMLElement>('[data-highlight-note-preview]')!;
+    assert.ok(Math.abs(r.width/Number(card.style.zoom)-b.width)<epsilon,'zoom rewrapped the reading content');
+    const body=h.popup(id).querySelector<HTMLElement>('[data-highlight-note-body]')!,unit=Number(h.popup(id).dataset.popupUnit);
+    assert.ok(body.clientHeight*Number(card.style.zoom)>=36*unit-epsilon,'lost the two-line reading area');
+    for(const ink of h.doc.querySelectorAll<HTMLElement>('[data-highlight-height]'))assert.equal(overlaysOverlap(r,ink.getBoundingClientRect()),false,`${id} covers a Highlight`);
+    for(const other of ids)assert.equal(overlaysOverlap(r,h.icon(other).getBoundingClientRect()),false,`${id} covers ${other}'s icon`);
+    for(let j=i+1;j<rs.length;j++)assert.equal(overlaysOverlap(r,rs[j]),false,'popups overlap');
+    if(previous && Math.abs(width-previousWidth)<=8.01)for(const [k,value] of [r.left,r.top,r.width,r.height].entries())assert.ok(Math.abs(value-previous[i][k])<12,`${id} jumped inside a small zoom tick`);
+   }
+   previous=snapshot();previousWidth=width;
+  };
+  // Include both sides of the reference threshold, with the displayed page
+  // changing while committed page width/user zoom still describe the old DOM.
+  for(const [from,to] of [[800,320],[320,1440],[1440,560],[560,1208],[1208,800]]){
+   await h.startZoom();const step=to>from?8:-8;
+   for(let width=from;step>0?width<to:width>to;width+=step){await h.liveZoom(width);check(width);}
+   await h.liveZoom(to);check(to);const live=snapshot();
+   await h.commitZoom(to/800);check(to);assert.deepEqual(snapshot(),live,'mouse release/React commit moved the final live pose');
+  }
+  await h.startZoom();await h.liveZoom(1208);await h.commitZoom(1.51);
+  for(const width of [1100,960,840,800,720,560,720,800,840,960,1100,1208]){
+   await h.resizePage(width);check(width);const pose=snapshot();await h.flush();assert.deepEqual(snapshot(),pose,'deferred layout changed the resized pose');
+  }
+  // Closed/reopened hover and pin mode changes cannot rearrange pinned peers.
+  const before=snapshot().slice(0,2);await h.click('c','Đóng ghi chú');assert.deepEqual(snapshot().slice(0,2),before);
+  await h.event(h.icon('c'),'mouseover');assert.deepEqual(snapshot().slice(0,2),before);
+  await h.click('c','Ghim hiển thị');assert.deepEqual(snapshot().slice(0,2),before);
+ }finally{await h.dispose();}
+});
+
+test('a queued hover leave cannot close a preview during zoom or at release with a stationary pointer',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const h=await harness();try{
+  await h.event(h.icon('a'),'mouseover');await h.event(h.doc.body,'mousemove'); // schedules a leave before zoom starts
+  await h.startZoom();await h.liveZoom(1208);
+  await act(async()=>t.mock.timers.tick(1000));await h.flush();assert.equal(h.popup('a').style.visibility,'visible');
+  const before=h.popup('a').getBoundingClientRect();await h.commitZoom(1.51);
+  await h.event(h.icon('b'),'mouseover');assert.equal(h.popup('b').style.visibility,'hidden','layout-induced hover opened a different owner after release');
+  await h.event(h.doc.body,'mousemove');await act(async()=>t.mock.timers.tick(1000));await h.flush();assert.equal(h.popup('a').style.visibility,'visible');
+  assert.equal(JSON.stringify(h.popup('a').getBoundingClientRect()),JSON.stringify(before));
+  // Ordinary hover dismissal resumes once the user actually moves the mouse.
+  const move=new h.dom.window.MouseEvent('mousemove',{bubbles:true});Object.defineProperty(move,'movementX',{value:10});Object.defineProperty(move,'movementY',{value:0});
+  await act(async()=>h.doc.body.dispatchEvent(move));await act(async()=>t.mock.timers.tick(1000));await h.flush();assert.equal(h.popup('a').style.visibility,'hidden');
+  await h.event(h.icon('a'),'mouseover');await h.click('a','Đặt lại vị trí popup');await h.startZoom();
+  await act(async()=>t.mock.timers.tick(2500));await h.flush();assert.equal(h.popup('a').style.visibility,'visible','Reset’s pending close timer fired during zoom');
  }finally{await h.dispose();}
 });
 
@@ -235,9 +308,34 @@ test('manual popup drops may cover Highlight ink, avoid icons, and Reset restore
   await pointer(h.popup('b'),'pointerup',ink.left+50,ink.top+10);
   assert.equal(h.popup('b').dataset.popupManual,'true');assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),ink),true);
   assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),h.icon('b').getBoundingClientRect()),false);
+  const footprint=h.popup('b').getBoundingClientRect(),poses=new Map<number,string>();
+  for(const width of [792,784,776,768,760,752,744,736,728,720,800,808,816,824,832,840,1208,800]){
+   await h.startZoom();await h.liveZoom(width);
+   const r=h.popup('b').getBoundingClientRect(),z=width/800;
+   assert.ok(r.left>=100+(footprint.left-100)*z-.001 && r.right<=100+(footprint.right-100)*z+.001,'dragged popup changed its PDF footprint');
+   assert.ok(r.top>=100+(footprint.top-100)*z-.001 && r.bottom<=100+(footprint.bottom-100)*z+.001,'dragged popup changed its PDF attachment');
+   const value=JSON.stringify(r);await h.commitZoom(z);assert.equal(JSON.stringify(h.popup('b').getBoundingClientRect()),value,'dragged popup moved on release');
+   const previous=poses.get(width);if(previous)assert.equal(value,previous);else poses.set(width,value);
+  }
   await h.click('b','Đặt lại vị trí popup');
   assert.equal(h.popup('b').dataset.popupManual,'false');assert.equal(h.model.notes.find(n=>n.id==='b')!.notePopupLayout,undefined);
   assert.equal(overlaysOverlap(h.popup('b').getBoundingClientRect(),ink),false);
+ }finally{await h.dispose();}
+});
+
+test('a manual pose saved at large zoom restores its actual drop position without a second projection shift',async()=>{
+ const unit=HIGHLIGHT_NOTE_SIZE*noteUiZoom(2,true),saved={x:20,y:60,width:236,height:112,pageWidth:1600/unit,userPlaced:true,allowHighlightOverlap:true};
+ const h=await harness(false,{a:{notePopupLayout:saved}});
+ try{
+  await h.zoom(2);await h.dbl('a');await h.click('a','Ghim hiển thị');
+  const r=h.popup('a').getBoundingClientRect();
+  assert.ok(Math.abs(r.left-(100+1600*.2))<.001,'restoring a high-zoom drop shifted horizontally');
+  assert.ok(Math.abs(r.top-(100+2000*.6))<.001,'restoring a high-zoom drop shifted vertically');
+  for(const width of [1592,1584,1208,800,560,800,1208,1584,1592,1600]){
+   await h.startZoom();await h.liveZoom(width);const before=JSON.stringify(h.popup('a').getBoundingClientRect());
+   await h.commitZoom(width/800);assert.equal(JSON.stringify(h.popup('a').getBoundingClientRect()),before,'saved drop jumped at release');
+  }
+  assert.equal(JSON.stringify(h.popup('a').getBoundingClientRect()),JSON.stringify(r));
  }finally{await h.dispose();}
 });
 
