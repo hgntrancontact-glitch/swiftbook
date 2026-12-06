@@ -95,10 +95,13 @@ test('Highlight toolbar keeps its attachment and full controls through typing, r
    assert.ok(r.height>=108*Number(toolbar().style.zoom));assert.ok(r.bottom<=1100);
    assert.equal(toolbar().querySelector('textarea')!.style.height,`${height}px`);
   }
-  const settled=JSON.stringify(toolbar().getBoundingClientRect());for(let i=0;i<15;i++)await refresh();assert.equal(JSON.stringify(toolbar().getBoundingClientRect()),settled);
-  for(const [nextZoom,width] of [[.5,450],[2,1200],[1,300],[1,900]]){
+  const pose=()=>{const r=toolbar().getBoundingClientRect();return [r.left,r.top,r.width,r.height,Number(toolbar().style.zoom)];};
+  const settled=pose();for(let i=0;i<15;i++)await refresh();assert.deepEqual(pose(),settled);
+  const poses=new Map<string,number[]>([['1:900',settled]]);
+  for(const [nextZoom,width] of [[.5,450],[2,1200],[1,300],[1,900],[.4,360],[3,1400],[.5,450],[1,300],[2,1200],[1,900]]){
    zoom=nextZoom;pageWidth=width;await render(true);await refresh();const r=toolbar().getBoundingClientRect();
-   assert.ok(r.left>=104 && r.right<=100+pageWidth-4+.01);assert.ok(r.top>=104 && r.bottom<=1096+.01);
+   assert.ok(r.left>=104 && r.right<=100+pageWidth-4+.01,`${zoom}:${width}: ${pose()}`);assert.ok(r.top>=104 && r.bottom<=1096+.01);
+   const key=`${zoom}:${width}`,old=poses.get(key);if(old)assert.deepEqual(pose(),old,`toolbar layout depends on zoom history: ${key}`);else poses.set(key,pose());
   }
   assert.equal(toolbar().getBoundingClientRect().top,before.top);assert.equal(toolbar().style.width,'420px');
  }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,d] of descriptors){if(d)Object.defineProperty(globalThis,key,d);else delete (globalThis as any)[key];}}

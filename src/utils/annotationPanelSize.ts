@@ -23,14 +23,17 @@ export function projectAnnotationPanel(previous:AnchoredPanel,icon:{left:number;
 
 /** Measure a compact preview with wrapped controls without changing its live
  * reading pose. Each width carries its own minimum readable height. */
-export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:number,desiredHeight:number,pageHeight:number) {
+export function compactAnnotationPanel(popup:HTMLElement,width:number,unit:number,desiredHeight:number|undefined,pageHeight:number) {
   const preview=popup.firstElementChild as HTMLElement|null,card=preview?.firstElementChild as HTMLElement|null;
-  const nodes=[popup,preview,card].filter((e):e is HTMLElement=>!!e),styles=nodes.map(e=>e.style.cssText),compact=popup.dataset.popupCompact;
+  const nodes=[popup,preview,card].filter((e):e is HTMLElement=>!!e),styles=nodes.map(e=>e.style.cssText),compact=popup.dataset.popupCompact,scrollable=popup.dataset.scrollable;
   try{
+    preview?.style.setProperty('--highlight-ui-scale',String(unit));
+    preview?.style.setProperty('--panel-ui-scale',String(unit));
     popup.dataset.popupCompact=String(width/unit<200);
+    popup.dataset.scrollable='true';
     for(const e of nodes){e.style.width=`${width}px`;e.style.height='';e.style.maxHeight='none';}
     const body=popup.querySelector<HTMLElement>('[data-highlight-note-body]'),m=measureAnnotationPanel(preview || popup,body);
-    const minimumHeight=Math.min(pageHeight,m.chrome+Math.min(body?.scrollHeight || 36*unit,36*unit));
-    return {left:0,top:0,width,height:Math.min(pageHeight,Math.max(desiredHeight,minimumHeight)),minimumHeight};
-  }finally{nodes.forEach((e,i)=>{e.style.cssText=styles[i];});if(compact===undefined)delete popup.dataset.popupCompact;else popup.dataset.popupCompact=compact;}
+    const minimumHeight=Math.min(pageHeight,m.chrome+Math.min(m.content || 36*unit,36*unit));
+    return {left:0,top:0,width,height:Math.min(pageHeight,Math.max(desiredHeight ?? Math.min(m.height,240*unit),minimumHeight)),minimumHeight};
+  }finally{nodes.forEach((e,i)=>{e.style.cssText=styles[i];});if(compact===undefined)delete popup.dataset.popupCompact;else popup.dataset.popupCompact=compact;if(scrollable===undefined)delete popup.dataset.scrollable;else popup.dataset.scrollable=scrollable;}
 }

@@ -504,9 +504,9 @@ body[data-annotation-mixed] [data-drawing-tools-panel] {visibility:hidden !impor
 
 .highlight-color-chevron{opacity:0;transition:opacity .12s}
 .highlight-note-action:hover .highlight-color-chevron,.highlight-note-action:focus-visible .highlight-color-chevron{opacity:1}
-.highlight-popup-color-trigger{position:relative;display:block;width:calc(18px * var(--highlight-ui-scale,1));height:calc(18px * var(--highlight-ui-scale,1));}
+.highlight-popup-color-trigger{position:relative;display:block;width:max(22px,calc(24px * var(--highlight-ui-scale,1)));height:max(18px,calc(20px * var(--highlight-ui-scale,1)));}
 .highlight-popup-color-trigger .highlight-popup-color{position:absolute;right:0;top:0;}
-.highlight-popup-color-trigger .highlight-color-chevron{position:absolute;left:0;bottom:0;width:calc(5px * var(--highlight-ui-scale,1));height:calc(7px * var(--highlight-ui-scale,1));color:#171717;}
+.highlight-popup-color-trigger .highlight-color-chevron{position:absolute;left:0;bottom:0;width:max(8px,calc(8px * var(--highlight-ui-scale,1)));height:max(10px,calc(10px * var(--highlight-ui-scale,1)));color:currentColor;stroke-width:3;}
 [data-highlight-note-text]{line-height:1.5;}
 
 .highlight-note-color-action{padding:0;}

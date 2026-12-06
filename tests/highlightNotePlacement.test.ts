@@ -187,8 +187,14 @@ test('three mounted previews retain their owners and vertical order through zoom
   await h.event([...toolbar.querySelectorAll('button')].find(e=>e.textContent?.includes('Thêm ghi chú'))!,'click');
   await h.event([...toolbar.querySelectorAll('button')].find(e=>e.textContent==='Lưu')!,'click');await h.click('c','Ghim hiển thị');
   let last:Record<string,number>|undefined;
+  const snapshots=new Map<string,number[][]>();
+  const snapshot=(key:string)=>{
+   const value=['a','b','c'].map(id=>{const r=h.popup(id).getBoundingClientRect();return [r.left,r.top,r.width,r.height,Number(h.popup(id).dataset.popupUnit)];});
+   const previous=snapshots.get(key);if(previous)assert.deepEqual(value,previous,`layout depends on zoom/resize history: ${key}`);else snapshots.set(key,value);
+  };
   for(const z of [1,.95,.9,.85,.8,.75,.7,.65,.6,.55,.5,.45,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.95,1]){
    await h.zoom(z);const paper=h.doc.querySelector('[data-page-container]')!.getBoundingClientRect();
+   snapshot(`${z}:${800*z}`);
    const popups=['a','b','c'].map(id=>h.popup(id).getBoundingClientRect());
    assert.ok(popups[0].top<popups[1].top && popups[1].top<popups[2].top,`reading order at ${z}`);
    const offsets:Record<string,number>={};
@@ -206,6 +212,7 @@ test('three mounted previews retain their owners and vertical order through zoom
    }
    last=offsets;
   }
-  for(const width of [700,600,500,420,500,600,800]){await h.zoom(1,width);const rs=['a','b','c'].map(id=>h.popup(id).getBoundingClientRect());assert.ok(rs[0].top<rs[1].top && rs[1].top<rs[2].top);for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++)assert.equal(overlaysOverlap(rs[i],rs[j]),false);}
+  for(const width of [700,600,500,420,500,600,800]){await h.zoom(1,width);snapshot(`1:${width}`);const rs=['a','b','c'].map(id=>h.popup(id).getBoundingClientRect());assert.ok(rs[0].top<rs[1].top && rs[1].top<rs[2].top);for(let i=0;i<rs.length;i++)for(let j=i+1;j<rs.length;j++)assert.equal(overlaysOverlap(rs[i],rs[j]),false);}
+  for(const z of [2,.5,3,.75,1,.4,2,.65,1]){await h.zoom(z);snapshot(`${z}:${800*z}`);}
  }finally{await h.dispose();}
 });

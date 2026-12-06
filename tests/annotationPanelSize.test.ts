@@ -1,6 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {measureAnnotationPanel,projectAnnotationPanel} from '../src/utils/annotationPanelSize';
+import {measureAnnotationPanel,projectAnnotationPanel,compactAnnotationPanel} from '../src/utils/annotationPanelSize';
+import {JSDOM} from 'jsdom';
+
+test('preview measurement does not inherit the previous scrollbar/hint state and restores the live card',()=>{
+ const dom=new JSDOM('<div id="popup"><div id="preview" style="--highlight-ui-scale:.8"><div><div data-annotation-scroll-area><div data-highlight-note-body></div></div></div></div></div>');
+ try{
+  const popup=dom.window.document.getElementById('popup')!,preview=dom.window.document.getElementById('preview')!,body=popup.querySelector<HTMLElement>('[data-highlight-note-body]')!,area=body.parentElement!;
+  preview.getBoundingClientRect=()=>({height:popup.dataset.scrollable==='true'?48:42}) as DOMRect;
+  area.getBoundingClientRect=body.getBoundingClientRect=()=>({height:30}) as DOMRect;
+  Object.defineProperty(body,'scrollHeight',{value:60});const style=preview.style.cssText;
+  popup.dataset.scrollable='false';const a=compactAnnotationPanel(popup,220,1,undefined,800);
+  assert.equal(popup.dataset.scrollable,'false');assert.equal(preview.style.cssText,style);
+  popup.dataset.scrollable='true';const b=compactAnnotationPanel(popup,220,1,undefined,800);
+  assert.deepEqual(a,b);assert.equal(a.minimumHeight,54);assert.equal(preview.style.cssText,style);
+ }finally{dom.window.close();}
+});
 
 test('panel height includes scroll content when the flex body has collapsed, at every CSS zoom',()=>{
  for(const scale of [.6,1,1.4]){

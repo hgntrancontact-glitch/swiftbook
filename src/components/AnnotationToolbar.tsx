@@ -90,21 +90,26 @@ export const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarPro
           }
           let placed;
           if(prior){
-            const left=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,last.left+prior.dx*scale));
-            let top=last.top+last.height+prior.dy*scale;
+            const left=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,last.left+prior.dx*paper.width));
+            let top=last.top+prior.dy*paper.width;
             top=Math.max(limits.top,Math.min(limits.top+limits.height-minimum,top));
             placed={left,top,width:desired.width,height:Math.min(desired.height,limits.top+limits.height-top)};
           }else{
             placed=placeHighlightToolbar(rects,desired,limits,obstacles,gap,minimum);
             // A placement may reduce the body, but cannot remove its controls.
             if(placed.height<minimum)placed={...placed,height:minimum,top:Math.max(limits.top,Math.min(placed.top,limits.top+limits.height-minimum))};
-            highlightPlacement.current={id:highlightId,dx:(placed.left-last.left)/scale,dy:(placed.top-last.top-last.height)/scale};
+            // Keep one page-relative attachment for this toolbar's lifetime.
+            // Neither fitted sizes nor zoom-frame output become the next input.
+            highlightPlacement.current={id:highlightId,dx:(placed.left-last.left)/paper.width,dy:(placed.top-last.top)/paper.width};
           }
           toolbar.style.width=`${logicalWidth}px`;
           toolbar.style.height=`${placed.height/scale}px`;toolbar.style.maxHeight=`${limits.height/scale}px`;
           const x=placed.left,y=placed.top;
           const origin=toolbar.closest<HTMLElement>('[data-pdf-page-slot]')?.getBoundingClientRect();
-          toolbar.style.left=`${snapUiPixel(x-(origin?.left || 0),(window.devicePixelRatio || 1))/scale}px`;toolbar.style.top=`${snapUiPixel(y-(origin?.top || 0),(window.devicePixelRatio || 1))/scale}px`;
+          const ox=origin?.left || 0,oy=origin?.top || 0,dpr=window.devicePixelRatio || 1;
+          const px=Math.max(limits.left,Math.min(limits.left+limits.width-desired.width,ox+snapUiPixel(x-ox,dpr)));
+          const py=Math.max(limits.top,Math.min(limits.top+limits.height-placed.height,oy+snapUiPixel(y-oy,dpr)));
+          toolbar.style.left=`${(px-ox)/scale}px`;toolbar.style.top=`${(py-oy)/scale}px`;
           toolbar.style.visibility='visible';
           window.dispatchEvent(new window.CustomEvent('annotation-toolbar-positioned',{detail:{anchorId,highlightId}}));
           return;

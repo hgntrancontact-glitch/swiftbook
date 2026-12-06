@@ -1,7 +1,58 @@
 import {overlaysOverlap,placeOverlayNear,type OverlayRect} from './overlayPlacement';
 
 export type NoteSide = 'above' | 'below';
+export type HighlightPreviewPlan={id:string;owner:OverlayRect;icon:OverlayRect;side:NoteSide;dock?:NoteSide;unit:number;sizes:(OverlayRect & {minimumHeight:number})[]};
 const clamp = (value:number, min:number, max:number) => Math.max(min, Math.min(Math.max(min,max),value));
+
+/** A page layout is a function of current document geometry and content only.
+ * A bounded search can compact an earlier note to leave room for its neighbour,
+ * without feeding rendered positions/sizes back into the next zoom frame. */
+export function layoutHighlightPreviews(input:HighlightPreviewPlan[],page:OverlayRect,fixed:OverlayRect[]) {
+ const panels=[...input].sort((a,b)=>a.owner.top-b.owner.top || a.owner.left-b.owner.left || a.id.localeCompare(b.id));
+ const distance=(a:OverlayRect,b:OverlayRect)=>Math.hypot(Math.max(a.left-b.left-b.width,b.left-a.left-a.width,0),Math.max(a.top-b.top-b.height,b.top-a.top-a.height,0));
+ type Beam={rects:OverlayRect[];score:number};
+ let beam:Beam[]=[{rects:[],score:0}];
+ for(const panel of panels){
+  const region=highlightOwnerLane(panel.owner,panels.filter(p=>p!==panel).map(p=>p.owner),page);
+  const minimum=Math.min(...panel.sizes.map(s=>s.minimumHeight)),bleed=32*panel.unit;
+  // Choose the attachment from the owner's normalized page position. It does
+  // not change when another size happens to score better in a zoom frame.
+  const above=panel.dock?panel.dock==='above':(panel.owner.top+panel.owner.height/2-page.top)/page.height>.8;
+  const edge=above?panel.owner.top-2:panel.owner.top+panel.owner.height+2;
+  const top=Math.max(page.top,Math.min(region.top-bleed,above?edge-minimum:region.top));
+  const bottom=Math.min(page.top+page.height,Math.max(region.top+region.height+bleed,above?region.top:edge+minimum));
+  const lane=bottom-top>=minimum?{...page,top,height:bottom-top}:page;
+  const sizes=panel.sizes.filter(s=>s.minimumHeight<=lane.height).map(s=>({...s,height:Math.min(s.height,lane.height)}));
+  const next:Beam[]=[];
+  for(const path of beam){
+   const obstacles=[...fixed,...path.rects].filter(o=>overlaysOverlap(o,lane,2)),last=path.rects.at(-1);
+   const range={min:Math.max(lane.top,last?last.top+1:lane.top),max:lane.top+lane.height-minimum};
+   const candidates=(sizes.length?sizes:panel.sizes).flatMap(size=>readableCandidates(panel.icon,[size],lane,obstacles,above?'above':'below',panel.unit,
+    {left:panel.icon.left+panel.icon.width-size.width,top:above?edge-size.height:edge},minimum,range,2));
+   const seen=new Set<string>();
+   const ranked=candidates.filter(r=>{
+    const key=[r.left,r.top,r.width,r.height].join(':');
+    if(seen.has(key) || (last && r.top<=last.top) || obstacles.some(o=>overlaysOverlap(r,o,1)))return false;
+    seen.add(key);return true;
+   }).map(r=>{
+    const ideal=panel.sizes[0],offSide=above?r.top+r.height>edge+.01:r.top<edge-.01;
+    const attachmentGap=Math.abs((above?r.top+r.height:r.top)-edge);
+    return {r,score:distance(r,panel.icon)/panel.unit*8+attachmentGap/panel.unit*3+Math.max(0,1-r.width/ideal.width)*18+Math.max(0,1-r.height/ideal.height)*12+(offSide?10000:0)};
+   }).sort((a,b)=>a.score-b.score || a.r.top-b.r.top || a.r.left-b.r.left || b.r.width-a.r.width || b.r.height-a.r.height);
+   // Keep alternatives for every width, rather than letting identical wide
+   // poses crowd compact choices out of the search.
+   const widths=new Set<number>(),choices=ranked.filter((c,i)=>{const first=!widths.has(c.r.width);widths.add(c.r.width);return i<8 || first;});
+   for(const {r,score} of choices)next.push({rects:[...path.rects,r],score:path.score+score});
+  }
+  if(!next.length){
+   const path=beam[0],last=path.rects.at(-1);
+   const r=placeReadableHighlightPopup(panel.icon,panel.sizes,page,[...fixed,...path.rects],panel.side,panel.unit,undefined,minimum,last?{min:last.top+1,max:page.top+page.height-minimum}:undefined);
+   next.push({rects:[...path.rects,r],score:path.score+1e9});
+  }
+  beam=next.sort((a,b)=>a.score-b.score).slice(0,16);
+ }
+ return new Map(panels.map((p,i)=>[p.id,beam[0].rects[i]]));
+}
 
 /** Reserve space by the owners' document positions, never by other popups'
  * last rendered positions. These boundaries move continuously with the page. */
@@ -85,25 +136,7 @@ export function highlightPopupDropPage<T extends OverlayRect>(popup:OverlayRect,
  * Header/footer stay intact; only the body loses height and becomes scrollable. */
 export function placeReadableHighlightPopup(icon:OverlayRect,sizes:(OverlayRect & {minimumHeight?:number})[],bounds:OverlayRect,obstacles:OverlayRect[],side:NoteSide,unit:number,preferred?:{left:number;top:number},minimumHeight=112*unit,topRange?:{min:number;max:number},gap=6*unit) {
  const distance=(a:OverlayRect,b:OverlayRect)=>Math.hypot(Math.max(a.left-b.left-b.width,b.left-a.left-a.width,0),Math.max(a.top-b.top-b.height,b.top-a.top-a.height,0));
- const candidates=sizes.flatMap(size=>{
-  const minHeight=Math.min(size.minimumHeight ?? minimumHeight,bounds.height);
-  const room=highlightPopupRoom(icon,bounds,side,gap);
-  const desiredHeight=Math.max(minHeight,Math.min(size.height,bounds.height));
-  const heights=[desiredHeight,Math.max(minHeight,Math.min(desiredHeight,room)),Math.max(minHeight,Math.min(desiredHeight,128*unit)),minHeight];
-  return [...new Set(heights)].flatMap(height=>{
-   const width=Math.min(size.width,bounds.width);height=Math.min(height,bounds.height);
-   const target=preferred || {left:icon.left+icon.width-width,top:side==='above'?icon.top-gap-height:icon.top+icon.height+gap};
-   const at=(left:number,top:number)=>({left:clamp(left,bounds.left,bounds.left+bounds.width-width),top:clamp(top,Math.min(bounds.top+bounds.height-height,Math.max(bounds.top,topRange?.min ?? bounds.top)),Math.min(bounds.top+bounds.height-height,topRange?.max ?? bounds.top+bounds.height-height)),width,height});
-   // Search obstacle edges directly. A Cartesian grid for every width/height
-   // made several pinned notes stall a live zoom frame for seconds.
-   return [at(target.left,target.top),at(icon.left+icon.width+gap,icon.top),at(icon.left-width-gap,icon.top),at(target.left,icon.top+icon.height+gap),
-    at(bounds.left,bounds.top),at(bounds.left+bounds.width-width,bounds.top),at(bounds.left,bounds.top+bounds.height-height),at(bounds.left+bounds.width-width,bounds.top+bounds.height-height),
-    ...obstacles.flatMap(o=>[at(o.left-width-gap,target.top),at(o.left+o.width+gap,target.top),at(target.left,o.top-height-gap),at(target.left,o.top+o.height+gap),
-      at(o.left-width-gap,icon.top),at(o.left+o.width+gap,icon.top),
-      at(o.left-width-gap,icon.top+icon.height+gap),at(o.left+o.width+gap,icon.top+icon.height+gap),
-      at(o.left-width-gap,icon.top-height-gap),at(o.left+o.width+gap,icon.top-height-gap),at(icon.left+icon.width-width,o.top-height-gap),at(icon.left+icon.width-width,o.top+o.height+gap)])];
-  });
- });
+ const candidates=readableCandidates(icon,sizes,bounds,obstacles,side,unit,preferred,minimumHeight,topRange,gap);
  const desired=sizes[0];
  const score=(r:OverlayRect)=>{
   const collision=obstacles.reduce((sum,o)=>sum+Math.max(0,Math.min(r.left+r.width,o.left+o.width)-Math.max(r.left,o.left))*Math.max(0,Math.min(r.top+r.height,o.top+o.height)-Math.max(r.top,o.top)),0);
@@ -143,4 +176,26 @@ export function fitHighlightPair(a:{icon:OverlayRect;rect:OverlayRect;sizes:(Ove
   best={a:first.r,b:second.r,score:first.score+second.score};break;
  }
  return best;
+}
+
+function readableCandidates(icon:OverlayRect,sizes:(OverlayRect & {minimumHeight?:number})[],bounds:OverlayRect,obstacles:OverlayRect[],side:NoteSide,unit:number,preferred:{left:number;top:number}|undefined,minimumHeight:number,topRange:{min:number;max:number}|undefined,gap:number) {
+ return sizes.flatMap(size=>{
+  const minHeight=Math.min(size.minimumHeight ?? minimumHeight,bounds.height);
+  const room=highlightPopupRoom(icon,bounds,side,gap);
+  const desiredHeight=Math.max(minHeight,Math.min(size.height,bounds.height));
+  const heights=[desiredHeight,Math.max(minHeight,Math.min(desiredHeight,room)),Math.max(minHeight,Math.min(desiredHeight,128*unit)),minHeight];
+  return [...new Set(heights)].flatMap(height=>{
+   const width=Math.min(size.width,bounds.width);height=Math.min(height,bounds.height);
+   const target=preferred || {left:icon.left+icon.width-width,top:side==='above'?icon.top-gap-height:icon.top+icon.height+gap};
+   const at=(left:number,top:number)=>({left:clamp(left,bounds.left,bounds.left+bounds.width-width),top:clamp(top,Math.min(bounds.top+bounds.height-height,Math.max(bounds.top,topRange?.min ?? bounds.top)),Math.min(bounds.top+bounds.height-height,topRange?.max ?? bounds.top+bounds.height-height)),width,height});
+   // Search obstacle edges directly. A Cartesian grid for every width/height
+   // made several pinned notes stall a live zoom frame for seconds.
+   return [at(target.left,target.top),at(icon.left+icon.width+gap,icon.top),at(icon.left-width-gap,icon.top),at(target.left,icon.top+icon.height+gap),
+    at(bounds.left,bounds.top),at(bounds.left+bounds.width-width,bounds.top),at(bounds.left,bounds.top+bounds.height-height),at(bounds.left+bounds.width-width,bounds.top+bounds.height-height),
+    ...obstacles.flatMap(o=>[at(o.left-width-gap,target.top),at(o.left+o.width+gap,target.top),at(target.left,o.top-height-gap),at(target.left,o.top+o.height+gap),
+      at(o.left-width-gap,icon.top),at(o.left+o.width+gap,icon.top),
+      at(o.left-width-gap,icon.top+icon.height+gap),at(o.left+o.width+gap,icon.top+icon.height+gap),
+      at(o.left-width-gap,icon.top-height-gap),at(o.left+o.width+gap,icon.top-height-gap),at(icon.left+icon.width-width,o.top-height-gap),at(icon.left+icon.width-width,o.top+o.height+gap)])];
+  });
+ });
 }

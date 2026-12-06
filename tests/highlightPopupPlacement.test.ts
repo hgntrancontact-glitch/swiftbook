@@ -2,6 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {highlightPopupDropPage,highlightPopupRoom,highlightPopupScale,placeHighlightPopup,highlightEdgeRows,placeHighlightToolbar} from '../src/utils/highlightPopupPlacement';
 import {overlaysOverlap,placeOverlayNear} from '../src/utils/overlayPlacement';
+import {layoutHighlightPreviews,type HighlightPreviewPlan} from '../src/utils/highlightPopupPlacement';
+
+test('page preview layout is independent of input order and scrolling, with readable non-overlapping frames',()=>{
+ const page={left:100,top:100,width:600,height:800};
+ const plans:HighlightPreviewPlan[]=[80,260,400].map((y,i)=>({id:String(i),owner:{left:160,top:100+y,width:240,height:16},icon:{left:380,top:80+y,width:20,height:20},side:'above',dock:'below',unit:1,
+  sizes:[236,200,160,120].map(width=>({left:0,top:0,width,height:140,minimumHeight:84}))}));
+ const fixed=plans.flatMap(p=>[p.owner,p.icon]);
+ const first=layoutHighlightPreviews(plans,page,fixed),reversed=layoutHighlightPreviews([...plans].reverse(),page,[...fixed].reverse());
+ assert.deepEqual([...first],[...reversed]);
+ const translate=(r:typeof page)=>({...r,left:r.left-60,top:r.top-250});
+ const moved=layoutHighlightPreviews(plans.map(p=>({...p,owner:translate(p.owner),icon:translate(p.icon)})),translate(page),fixed.map(translate));
+ for(const p of plans){const r=first.get(p.id)!;assert.deepEqual(moved.get(p.id),translate(r));assert.ok(r.height>=84);for(const obstacle of fixed)assert.equal(overlaysOverlap(r,obstacle),false);}
+ const rects=[...first.values()];for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)assert.equal(overlaysOverlap(rects[i],rects[j]),false);
+});
 
 const page={left:100,top:100,width:600,height:800};
 test('Highlight popup stays on the icon side and extends left, shifting horizontally only at paper edges',()=>{
